@@ -47,3 +47,27 @@
 .pregame-options { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .warmup .warmup-choice { min-height: 56px; border-radius: 14px; border: 2px solid #3a3a3a; background: #121212; color: #fff; font-size: 18px; font-weight: 700; }
 .warmup .warmup-choice[aria-pressed="true"] { background: #ffb547; border-color: #ffb547; color: #000; }
+
+/* Aerobic base / 80-20 */
+.aero-split { margin: 6px 0 4px; }
+.aero-split-bar { position: relative; display: flex; gap: 2px; height: 10px; border-radius: 6px; overflow: visible; margin: 8px 0 6px; }
+.aero-split-bar > div { height: 100%; min-width: 0; }
+.aero-split-bar > div:first-child { border-radius: 6px 0 0 6px; }
+.aero-split-bar > div:last-of-type { border-radius: 0 6px 6px 0; }
+.aero-base { background: #2f8a6e; }
+.aero-top { background: var(--action); }
+.engine-app[data-theme="dark"] .aero-base { background: #4fc29b; }
+.aero-key { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 6px; vertical-align: 0; }
+.aero-target { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--text); border-radius: 2px; }
+.aero-of { font-size: 16px; font-weight: 600; }
+.aero-balance { margin-top: 12px; }
+.aero-verdict { font-weight: 600; margin-top: 10px; }
+.aero-verdict.warn { color: #b45309; }
+.engine-app[data-theme="dark"] .aero-verdict.warn { color: #fbbf24; }
+.aero-history { display: flex; gap: 8px; align-items: flex-end; margin-top: 14px; }
+.aero-week { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; color: var(--secondary); font-variant-numeric: tabular-nums; }
+.aero-col { width: 100%; max-width: 30px; height: 64px; display: flex; align-items: flex-end; background: var(--raised); border-radius: 6px; overflow: hidden; }
+.aero-col > div { width: 100%; background: #2f8a6e; border-radius: 6px 6px 0 0; }
+.engine-app[data-theme="dark"] .aero-col > div { background: #4fc29b; }
+.aero-meter > div { background: #2f8a6e; }
+.engine-app[data-theme="dark"] .aero-meter > div { background: #4fc29b; }

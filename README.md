@@ -39,7 +39,7 @@ Focused workouts preserve per-set reps and weights, including partial sessions a
 
 ## Engine experience
 
-Today leads with the existing Engine score, its seven-day change, personal best and next action. The numerical formula is preserved: conditioning load is duration × effort, brisk walks (talk-test pace: can talk, can’t sing) count in full at effort 4, easy walks use half weight, and each day applies the existing 41/42 decay before adding load/42. Engine is a training-load model, not a measured fitness or readiness score. Recovery-day decreases are expected.
+Today leads with the existing Engine score, its seven-day change, personal best and next action. Zone 2 is treated as the foundation: the app tracks weekly zone 2 minutes against a goal (default 150, set in Settings), the week's 80/20 balance of easy vs hard conditioning minutes, and splits the Engine into aerobic base and top end (`src/aerobic.js`). The planner makes zone 2 walks the default on open days, sizes them to the minutes left, and swaps a Tabata for zone 2 when the week is under 60% easy. The score formula is unchanged: conditioning load is duration × effort, zone 2 (brisk) walks count in full at effort 4, easy walks use half weight, and each day applies the existing 41/42 decay before adding load/42. Engine is a training-load model, not a measured fitness or readiness score. Recovery-day decreases are expected.
 
 Weekly goals use Monday–Sunday. A target is saved per week, beginning when this version is opened. Changing this week's goal preserves previous saved goals. Motivation celebrates these goals and Engine milestones rather than daily training streaks.
 

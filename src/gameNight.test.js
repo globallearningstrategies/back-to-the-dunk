@@ -38,13 +38,31 @@ describe('planner walks', () => {
   test('an open day after hard work suggests a brisk walk', () => {
     const tue = new Date('2026-11-17T09:00:00');
     const r = recommend(normalizeAll([{ ...tabata('t', 0), completed_at: '2026-11-16T08:00:00' }], []), tue, { gameDow: 4 });
-    expect(r.items).toEqual([{ type: 'walk', pace: 'brisk' }]);
+    expect(r.items).toEqual([{ type: 'walk', pace: 'brisk', minutes: 60 }]);
+    expect(r.reason).toContain('0/150 zone 2 minutes');
     expect(isRecoveryPlan(r.items)).toBe(false);
   });
-  test('the day after a game stays easy', () => {
+  test('the day after a game is a conversational zone 2 recovery walk', () => {
     const fri = new Date('2026-11-20T09:00:00');
     const r = recommend(normalizeAll([{ ...game('g', 0), completed_at: '2026-11-19T19:00:00' }], []), fri, { gameDow: 4 });
-    expect(isRecoveryPlan(r.items)).toBe(true);
+    expect(r.items[0]).toMatchObject({ type: 'walk', pace: 'brisk' });
+    expect(r.reason).toContain('truly conversational');
+  });
+  test('zone 2 suggestions shrink as the weekly goal fills, and a hard-heavy week swaps a Tabata for zone 2', () => {
+    const tue = new Date('2026-11-17T09:00:00');
+    const walk = (id, date, mins) => ({ id, session_name: 'Treadmill Walk', logged_at: date, exercises: [{ duration: mins, pace: 'brisk' }] });
+    const r = recommend(normalizeAll([{ ...tabata('t', 0), completed_at: '2026-11-16T08:00:00' }], [walk(1, '2026-11-16T12:00:00', 120)]), tue, { gameDow: 4, zone2Goal: 150 });
+    expect(r.items[0]).toMatchObject({ pace: 'brisk', minutes: 30 });
+    // Sprints Mon + a long game Tue, no zone 2 yet: sprints are done, a Tabata is owed,
+    // but the week is 100% hard minutes, so Friday becomes a zone 2 day instead.
+    const heavy = normalizeAll([
+      { id: 'li', workout_type: 'long_interval', completed_at: '2026-11-16T08:00:00', duration_min: 10, rpe: 9 },
+      { id: 'g', workout_type: 'game', completed_at: '2026-11-17T19:00:00', duration_min: 60, rpe: 8 },
+    ], []);
+    const r2 = recommend(heavy, new Date('2026-11-20T09:00:00'), { zone2Goal: 150 });
+    expect(r2.items[0]).toMatchObject({ type: 'walk', pace: 'brisk' });
+    expect(r2.reason).toContain('100% hard minutes so far');
+    expect(r2.reason).toContain('80/20');
   });
 });
 

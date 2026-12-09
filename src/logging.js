@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { C, FONT_DISPLAY, FONT_SERIF, FONT_MONO, RECOVERY, CONDITIONING_TYPES, S440_CLASSES, S440_NAME_BY_FOCUS, focusFromClassName, fetchS440Schedule, S440_FOCUS_OPTIONS, startOfDay, addDays, startOfWeek, fmtDur, normalizeAll, buildPlan, trailingSummary, streakInfo, fatigueSignal, dateKey, LEGS_OPTIONS, ENGINE_TAU, engineLoadOf, BRISK_WALK, engineModel, engineBumpPreview } from './model';
 import { Surface, Eyebrow, Btn, Sheet } from './ui';
 import { COURT_RATINGS } from './engine';
+import { zone2HeartRate } from './aerobic';
 import { PregameCheck, dayKeyOf, pregameLabel } from './pregame';
 
 export function toLocalInput(d) {
@@ -134,7 +135,8 @@ export function ConditioningLogger({ state, onClose, onSave, onDelete }) {
   </Sheet>;
 }
 
-export function WalkLogger({ state, onClose, onSave, onDelete }) {
+export function WalkLogger({ state, onClose, onSave, onDelete, age }) {
+  const hr = zone2HeartRate(age);
   const editing = (state && state.editing) || null;
   const ex = (editing && editing.exercises && editing.exercises[0]) || {};
   const [pace, setPace] = useState(editing ? (ex.pace === "brisk" ? "brisk" : "easy") : (state && state.pace) || "easy");
@@ -158,17 +160,17 @@ export function WalkLogger({ state, onClose, onSave, onDelete }) {
   };
   const clear = set => e => { set(e.target.value); setError(""); };
 
-  return <Sheet label={editing ? "Edit walk" : "Walk · Quick log"} title={editing ? "Edit walk" : brisk ? "Log a brisk walk" : "Log a walk"} titleId="walk-title" onClose={onClose} onSubmit={save}>
+  return <Sheet label={editing ? "Edit walk" : "Walk · Quick log"} title={editing ? "Edit walk" : brisk ? "Log a zone 2 walk" : "Log a walk"} titleId="walk-title" onClose={onClose} onSubmit={save}>
     {state && state.warn && <p className="engine-muted">⚠ {state.warn}</p>}
     <div className="engine-label" style={{ marginTop: 10 }}>Pace</div>
     <div className="engine-tiles" role="radiogroup" aria-label="Walking pace" style={{ marginTop: 8 }}>
-      {[["easy", "Easy", "Recovery stroll"], ["brisk", "Brisk", BRISK_WALK.test]].map(([key, name, hint]) =>
+      {[["easy", "Easy", "Recovery stroll"], ["brisk", "Zone 2", `Brisk · ${BRISK_WALK.test.toLowerCase()}`]].map(([key, name, hint]) =>
         <button key={key} type="button" role="radio" aria-checked={pace === key} className="engine-tile walk-pace" onClick={() => setPace(key)}>
           <span><strong>{name}</strong><small>{hint}</small></span>
         </button>)}
     </div>
     <p className="engine-muted">{brisk
-      ? "Talk test: you can hold a conversation, but you couldn’t sing. That steady effort builds your aerobic base, so brisk walks earn full Engine credit."
+      ? `Zone 2: you can hold a conversation, but you couldn’t sing${hr ? ` — about ${hr.low}–${hr.high} bpm for you` : ""}. This steady effort builds your aerobic base, the foundation of your Engine, so it earns full credit.`
       : "An easy walk helps you recover and earns half Engine credit."}</p>
     <div className="engine-actions" aria-label="Quick durations">{[20, 30, 45, 60, 90].map(n =>
       <button key={n} type="button" className="engine-button" aria-pressed={String(n) === String(duration)} onClick={() => { setDuration(String(n)); setError(""); }}>{n} min</button>)}</div>
@@ -184,7 +186,7 @@ export function WalkLogger({ state, onClose, onSave, onDelete }) {
       <label className="engine-field">When<input aria-label="Walk date" type="datetime-local" max={toLocalInput(new Date())} value={when} onChange={clear(setWhen)}/></label>
     </details>
     {error && <p role="alert">{error}</p>}
-    <button className="engine-button primary" type="submit" style={{ width: "100%", marginTop: 12 }}>{editing ? "Save changes" : brisk ? "Log brisk walk" : "Log walk"}</button>
+    <button className="engine-button primary" type="submit" style={{ width: "100%", marginTop: 12 }}>{editing ? "Save changes" : brisk ? "Log zone 2 walk" : "Log walk"}</button>
     {editing && onDelete && <button type="button" className="engine-link" style={{ width: "100%", marginTop: 6 }} onClick={() => onDelete(editing.id)}>Delete walk</button>}
   </Sheet>;
 }

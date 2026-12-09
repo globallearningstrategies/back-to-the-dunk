@@ -4,7 +4,8 @@
 // and only if no aerobic work is logged yet. Mirrors the client's engine
 // model (tau=42): load = minutes × RPE; Sweat440 strength classes earn 60%
 // aerobic credit (their 40s-on/20s-off intervals keep the heart working),
-// cardio classes 100%, walks half-minutes at RPE 3.
+// cardio classes 100%, zone 2 (brisk) walks in full at RPE 4, easy walks
+// half-minutes at RPE 3.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import webpush from "npm:web-push@3.6.7";
@@ -55,7 +56,8 @@ Deno.serve(async (_req: Request) => {
     if (wErr) return json({ error: wErr.message }, 500);
     for (const w of walks || []) {
       const mins = (w.exercises || []).reduce((a: number, e: any) => a + (e.duration || 0), 0);
-      add(etDate(w.logged_at), mins * 0.5 * 3); // walks: half-minutes at RPE 3
+      const zone2 = (w.exercises || [])[0]?.pace === "brisk";
+      add(etDate(w.logged_at), zone2 ? mins * 4 : mins * 0.5 * 3); // zone 2 walks in full at effort 4; easy walks half-minutes at RPE 3
     }
 
     if (loads.size === 0) return json({ sent: 0, note: "no aerobic history" });
@@ -86,10 +88,10 @@ Deno.serve(async (_req: Request) => {
     if (!subs || subs.length === 0) return json({ sent: 0, note: "no subscriptions yet" });
 
     const score = Math.round(F);
-    const bump10 = F > 0 ? (((10 * 9) / TAU) / F) * 100 : 0; // 10-min fast break at RPE 9
+    const walkBump = F > 0 ? (((45 * 4) / TAU) / F) * 100 : 0; // 45-min zone 2 walk at effort 4
     const payload = JSON.stringify({
-      title: `⛽ Engine at ${score} — unfed today`,
-      body: `It idles −2.4% at midnight. Ten fast-break minutes buys +${bump10.toFixed(1)}%. Feed the engine.`,
+      title: `⛽ Engine at ${score} — nothing logged today`,
+      body: `A 45-minute zone 2 walk (you can talk, not sing) adds +${walkBump.toFixed(1)}% and builds your aerobic base.`,
       url: "/",
     });
 

@@ -2,6 +2,7 @@ import React from 'react';
 import { addDays, engineModel, isBriskWalk, startOfDay, startOfWeek } from './model';
 import { formatEngine } from './engine';
 import { shootingSessions, shotPct, formatPct } from './shooting';
+import { weekBalance } from './aerobic';
 
 /* Weekly recap (Mon–Sun). On Sunday it covers the week so far; from Monday it
    covers the week that just ended. */
@@ -28,6 +29,7 @@ export function weekRecap({ all, cardioSessions, shooting, goal }, weekStart, no
     games: games.map(g => ({ id: g.id, date: new Date(g.completed_at), points: g.points, rebounds: g.rebounds })), best,
     threes: { attempts: threes.reduce((n, s) => n + s.attempts, 0), pct: counted.length ? shotPct(counted.reduce((n, s) => n + s.makes, 0), counted.reduce((n, s) => n + s.attempts, 0)) : null },
     briskWalks: brisk.length, briskMinutes: brisk.reduce((n, s) => n + (s.duration || 0), 0),
+    easyShare: (() => { const b = weekBalance(all, weekStart, now); return b.easyShare; })(),
   };
 }
 
@@ -45,7 +47,7 @@ export function WeekRecap({ recap: r, onDismiss, onOpenLog }) {
     <h2>{recapHeadline(r)}</h2>
     <div className="engine-grid">
       <div className="engine-mini"><span className="engine-label">Engine</span><strong>{formatEngine(r.engineEnd)}</strong><div className="engine-muted">{up ? '▲' : '▼'} {formatEngine(Math.abs(r.engineChange))} this week</div></div>
-      <div className="engine-mini"><span className="engine-label">Sessions</span><strong>{r.sessions}{r.goal ? <span className="engine-muted"> / {r.goal}</span> : null}</strong><div className="engine-muted">{r.briskWalks ? `${r.briskWalks} brisk ${r.briskWalks === 1 ? 'walk' : 'walks'} · ${Math.round(r.briskMinutes)} min` : 'All logged activity'}</div></div>
+      <div className="engine-mini"><span className="engine-label">Sessions</span><strong>{r.sessions}{r.goal ? <span className="engine-muted"> / {r.goal}</span> : null}</strong><div className="engine-muted">{r.briskWalks ? `Zone 2: ${Math.round(r.briskMinutes)} min${r.easyShare != null ? ` · ${Math.round(r.easyShare * 100)}% easy` : ''}` : 'No zone 2 this week'}</div></div>
       <div className="engine-mini"><span className="engine-label">Games</span><strong>{r.games.length}</strong><div className="engine-muted">{r.best ? `Best: ${r.best.points} pts${r.best.rebounds != null ? ` · ${r.best.rebounds} reb` : ''}` : r.games.length ? 'No stats logged' : 'No games this week'}</div></div>
       <div className="engine-mini"><span className="engine-label">Threes</span><strong>{r.threes.attempts}</strong><div className="engine-muted">{r.threes.pct == null ? (r.threes.attempts ? 'Makes not counted' : 'No shooting logged') : `${formatPct(r.threes.pct)} made`}</div></div>
     </div>
