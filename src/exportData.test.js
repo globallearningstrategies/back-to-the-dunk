@@ -46,14 +46,14 @@ const legsLog = { 2: 'gassed' };
 test('activityExport names every activity, newest first, with ratings only on games', () => {
   const { filename, columns, rows } = activityExport({ cardioSessions: cardio, history, courtRatings, legsLog }, NOW);
   expect(filename).toBe('back-to-the-dunk-activity-2026-11-23.csv');
-  expect(rows.map(r => r.activity)).toEqual(['Basketball game', '10 sprints', 'Basketball game', 'Intervals', 'Tabata', 'Sweat440 Strength – Lower', 'Conditioning test', 'Brisk walk', 'Easy walk', 'Lift']);
+  expect(rows.map(r => r.activity)).toEqual(['Basketball game', '10 sprints', 'Basketball game', 'Intervals', 'Tabata', 'Sweat440 Strength – Lower', 'Conditioning test', 'Zone 2 walk', 'Easy walk', 'Lift']);
   expect(columns.map(c => c.label)).toEqual(['Date', 'Activity', 'Minutes', 'Effort (1-10)', 'Points', 'Rebounds', 'Assists', 'Steals', 'Threes made', 'Court rating', '4th-quarter legs', 'Distance (mi)', 'Lift volume (lb)', 'Notes']);
   const [newGame, sprints, oldGame] = rows;
   expect(newGame).toMatchObject({ points: 9, assists: 3, steals: 2, threes: 1, rating: 'struggled', legs: 'gassed' });
   expect(oldGame).toMatchObject({ points: 14, rebounds: 6, assists: null, steals: null, threes: null, rating: 'strong', legs: null, notes: 'Hot from deep' });
   expect(sprints.notes).toBeNull();
   expect(rows.find(r => r.activity === 'Conditioning test')).toMatchObject({ minutes: 12, miles: 1.45 });
-  expect(rows.find(r => r.activity === 'Brisk walk')).toMatchObject({ minutes: 40, miles: 2.4, notes: 'Podcast' });
+  expect(rows.find(r => r.activity === 'Zone 2 walk')).toMatchObject({ minutes: 40, miles: 2.4, notes: 'Podcast' });
   expect(rows.find(r => r.activity === 'Lift')).toMatchObject({ volume: 5400, notes: 'Squat; RDL' });
   const csv = toCSV(rows, columns).split('\r\n');
   expect(csv[1]).toBe(`2026-11-22 09:05,Basketball game,44,9,9,4,3,2,1,struggled,gassed,,,`);

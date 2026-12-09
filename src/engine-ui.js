@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { addDays, buildPlan, BRISK_WALK, C, dateKey, isGameNight, isRecoveryPlan, planItemLabel, sessionLabel, planItemMinutes, RECOVERY, startOfDay } from './model';
 import { WarmupCard, LogGameCard } from './GameDayWarmup';
+import { BaseSplit, engineSplit, zone2GoalOf } from './aerobic';
 import { ALL_TIME, currentSeason, filterSeason, SeasonPicker, seasonRanges } from './seasons';
 import { Icon } from './ui';
 import { ShootingCard, shootingSessions, shotLabel } from './shooting';
@@ -32,10 +33,15 @@ export function EngineHero({ all, onProgress, compact = false }) {
         <div className="engine-muted">{engine.weekPct == null ? 'Weekly trend building' : `${engine.weekPct >= 0 ? '+' : ''}${engine.weekPct.toFixed(1)}% over 7 days`}</div>
       </div>
     </div>
+    <BaseSplit split={engineSplit(all)}/>
     <EngineChart series={engine.series} compact={compact}/>
     {!compact && <>
       <div className="engine-grid" style={{ marginTop: 16 }}><div className="engine-mini"><span className="engine-label">7-day average</span><strong>{formatEngine(engine.currentAverage)}</strong></div><div className="engine-mini"><span className="engine-label">Previous 7 days</span><strong>{engine.previousAverage == null ? '—' : formatEngine(engine.previousAverage)}</strong></div></div>
-      <details className="engine-details"><summary>How your Engine works</summary><p className="engine-muted">Engine is a smoothed training-load score built from 42-day weighting. Conditioning contributes minutes × reported effort; Sweat440 strength classes count at 60% (their 40s-on/20s-off intervals keep the heart working), brisk walks — where you can talk but not sing — count in full at effort 4, easy walks receive half weight, and gym lifting does not add directly.</p><p className="engine-muted">The score decreases slightly each day before new activity is added. A recovery-day dip is expected in this formula. It measures recorded training, not a direct fitness test or today’s freshness. Record the time and effort you actually did.</p></details>
+      <details className="engine-details"><summary>How your Engine works</summary>
+        <p className="engine-muted"><strong>The base comes first.</strong> Zone 2 — steady work you can talk through but couldn’t sing through — builds the aerobic base: a stronger heart, more capillaries and mitochondria, and faster recovery between hard efforts. That is what keeps your legs under you in the fourth quarter. Aim for about 80% of your conditioning time easy (zone 2 and below) and about 20% hard (games, sprints, intervals, Tabata, Sweat440).</p>
+        <p className="engine-muted"><strong>How the score is built.</strong> Engine is a smoothed 42-day training-load score: each session adds minutes × effort. Zone 2 walks count in full at effort 4, easy walks at half weight, Sweat440 strength classes at 60%, and gym lifting doesn’t add directly. A hard minute counts more than an easy one, but zone 2’s volume is what builds the base — in an 80/20 week, it makes up most of your Engine. The bar above shows that split: aerobic base vs top end.</p>
+        <p className="engine-muted">The score dips a little each day before new activity is added, so a recovery-day dip is expected. It measures training you’ve recorded, not a fitness test — the 12-minute conditioning test does that.</p>
+      </details>
     </>}
   </section>;
 }
@@ -115,31 +121,36 @@ export function SeasonStats({ games, onProgress, onEdit, seasonName = 'this seas
 export function GoalSettings({ preferences, onSave }) {
   const [target,setTarget] = useState(String(preferences.engineTarget));
   const [goal,setGoal] = useState(String(preferences.weeklyGoal));
+  const [zone2,setZone2] = useState(String(zone2GoalOf(preferences)));
   const [error,setError] = useState('');
   const [saved,setSaved] = useState(false);
+  const change = set => e => { set(e.target.value); setSaved(false); };
   return <section className="engine-card"><span className="engine-label">Build your Engine</span><h2>Your goals</h2><form onSubmit={e => {
-    e.preventDefault(); const t=Number(target), g=Number(goal);
+    e.preventDefault(); const t=Number(target), g=Number(goal), z=Number(zone2);
     if (!Number.isFinite(t) || t<=0 || t>10000 || !Number.isInteger(g) || g<1 || g>21) { setError('Choose a positive Engine target up to 10,000 and 1–21 sessions per week.'); return; }
-    onSave({engineTarget:t,weeklyGoal:g}); setError(''); setSaved(true);
+    if (!Number.isInteger(z) || z<30 || z>1200) { setError('Choose a weekly zone 2 goal between 30 and 1,200 minutes.'); return; }
+    onSave({engineTarget:t,weeklyGoal:g,zone2Goal:z}); setError(''); setSaved(true);
   }}>
-    <label className="engine-field">Engine milestone<input type="number" min="1" max="10000" step="1" value={target} onChange={e => {setTarget(e.target.value);setSaved(false);}} required/></label>
-    <label className="engine-field">Weekly session goal<input type="number" min="1" max="21" step="1" value={goal} onChange={e => {setGoal(e.target.value);setSaved(false);}} required/></label>
-    <p className="engine-muted">Choose what fits your week. All recorded activity counts toward this goal. Updating it applies to this week and future weeks; earlier saved goals stay as they were.</p>
+    <label className="engine-field">Weekly zone 2 goal (minutes)<input aria-label="Weekly zone 2 goal" type="number" min="30" max="1200" step="5" value={zone2} onChange={change(setZone2)} required/></label>
+    <p className="engine-muted">The aerobic base is built by volume: 150–180 minutes a week is a solid target, more as it gets easy. Keep roughly 80% of your conditioning time easy and 20% hard.</p>
+    <label className="engine-field">Engine milestone<input type="number" min="1" max="10000" step="1" value={target} onChange={change(setTarget)} required/></label>
+    <label className="engine-field">Weekly session goal<input type="number" min="1" max="21" step="1" value={goal} onChange={change(setGoal)} required/></label>
+    <p className="engine-muted">Choose what fits your week. All recorded activity counts toward the session goal. Updating it applies to this week and future weeks; earlier saved goals stay as they were.</p>
     {error && <p role="alert">{error}</p>}<button className="engine-button primary" type="submit">Save goals</button>{saved && <p role="status" className="engine-muted">Goals updated.</p>}
   </form></section>;
 }
 
-export function EngineProgress({ all, cardioSessions, preferences, courtRatings, onRate, onSettings, onEditGame, shooting, insights, extra, children }) {
+export function EngineProgress({ all, cardioSessions, preferences, courtRatings, onRate, onSettings, onEditGame, shooting, insights, extra, zoneTwo, children }) {
   const seasons = preferences.seasons || [];
   const [seasonId, setSeasonId] = useState(() => currentSeason(seasons).id);
   const range = seasonId === 'all' ? ALL_TIME : seasonRanges(seasons).find(r => r.id === seasonId) || currentSeason(seasons);
   const seasonGames = filterSeason(cardioSessions, range);
   // The detailed breakdown is expensive, so it mounts only once it is opened.
   const [details, setDetails] = useState(false);
-  return <><EngineHero all={all}/><SeasonPicker seasons={seasons} value={range.id} onChange={setSeasonId}/><SeasonStats games={seasonGames} onEdit={onEditGame} seasonName={range.id === 'all' ? 'all games' : range.name}/>{insights && insights(seasonGames, range)}{shooting}{extra}<EngineMilestone all={all} preferences={preferences} onSettings={onSettings}/><CourtCheckIn games={cardioSessions} all={all} ratings={courtRatings} onRate={onRate}/><details className="engine-card" onToggle={e => { if (e.currentTarget.open) setDetails(true); }}><summary style={{cursor:'pointer',minHeight:44}}>Training history, strength & body details</summary>{details && <div style={{marginTop:16}}>{children}</div>}</details></>;
+  return <><EngineHero all={all}/>{zoneTwo}<SeasonPicker seasons={seasons} value={range.id} onChange={setSeasonId}/><SeasonStats games={seasonGames} onEdit={onEditGame} seasonName={range.id === 'all' ? 'all games' : range.name}/>{insights && insights(seasonGames, range)}{shooting}{extra}<EngineMilestone all={all} preferences={preferences} onSettings={onSettings}/><CourtCheckIn games={cardioSessions} all={all} ratings={courtRatings} onRate={onRate}/><details className="engine-card" onToggle={e => { if (e.currentTarget.open) setDetails(true); }}><summary style={{cursor:'pointer',minHeight:44}}>Training history, strength & body details</summary>{details && <div style={{marginTop:16}}>{children}</div>}</details></>;
 }
 
-export function EngineHome({ all, shooting = {}, constraints, preferences, cardioSessions, courtRatings, onRate, hasDraft, onResume, onStart, onGoTab, onQuickAdd, onLogType, onFastBreak, onThrees, onWarmup, onWalk, onLogGame, warmedUp, extraCards, recap }) {
+export function EngineHome({ all, shooting = {}, constraints, preferences, cardioSessions, courtRatings, onRate, hasDraft, onResume, onStart, onGoTab, onQuickAdd, onLogType, onFastBreak, onThrees, onWarmup, onWalk, onLogGame, warmedUp, extraCards, recap, zoneTwo }) {
   const today = dateKey(new Date());
   const gameLogged = cardioSessions.some(g => g.workout_type === 'game' && dateKey(new Date(g.completed_at)) === today);
   const gameNight = isGameNight(constraints, new Date()) && !gameLogged;
@@ -150,6 +161,7 @@ export function EngineHome({ all, shooting = {}, constraints, preferences, cardi
     {recap}
     {readyToLog ? <LogGameCard onLog={onLogGame} onWarmup={onWarmup}/> : onWarmup && gameNight && <WarmupCard gameNight onStart={onWarmup}/>}
     <TodayAction all={all} constraints={constraints} preferences={preferences} hasDraft={hasDraft} onResume={onResume} onStart={onStart} onPlan={() => onGoTab('goals')} onChange={() => onGoTab('workout')}/>
+    {zoneTwo}
     {completed.length > 0 && <section className="engine-card" aria-label="Today's activity"><div className="engine-row"><span className="engine-label">Today’s activity</span><button className="engine-link" onClick={() => onGoTab('history')}>View log →</button></div><p>{completed.join(' · ')}</p></section>}
     <section className="engine-card" aria-label="Quick log"><span className="engine-label">Quick log</span><p className="engine-muted">Already done? Add it in a tap.</p>
       <div className="engine-tiles">
@@ -157,7 +169,7 @@ export function EngineHome({ all, shooting = {}, constraints, preferences, cardi
         {onThrees && <button className="engine-tile" aria-label="100 threes" onClick={onThrees}><span className="engine-tile-icon"><Icon name="target" size={20}/></span><span><strong>100 threes</strong><small>Shots and makes</small></span></button>}
         {onLogType && <button className="engine-tile" aria-label="Sweat440" onClick={() => onLogType('cross_training')}><span className="engine-tile-icon"><Icon name="drop" size={20}/></span><span><strong>Sweat440</strong><small>Class</small></span></button>}
         {onFastBreak && <button className="engine-tile" aria-label="10 sprints" onClick={onFastBreak}><span className="engine-tile-icon"><Icon name="bolt" size={20}/></span><span><strong>10 sprints</strong><small>Fast breaks</small></span></button>}
-        {onWalk && <button className="engine-tile" aria-label="Brisk walk" onClick={() => onWalk('brisk')}><span className="engine-tile-icon"><Icon name="walk" size={20}/></span><span><strong>Brisk walk</strong><small>{BRISK_WALK.test}</small></span></button>}
+        {onWalk && <button className="engine-tile" aria-label="Zone 2 walk" onClick={() => onWalk('brisk')}><span className="engine-tile-icon"><Icon name="walk" size={20}/></span><span><strong>Zone 2 walk</strong><small>{BRISK_WALK.test}</small></span></button>}
         <button className="engine-tile" aria-label="Other activity" onClick={onQuickAdd}><span className="engine-tile-icon"><Icon name="plus" size={20}/></span><span><strong>Other</strong><small>Walk, Tabata, food…</small></span></button>
       </div>
     </section>

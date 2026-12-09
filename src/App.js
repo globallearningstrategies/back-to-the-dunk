@@ -24,6 +24,7 @@ import './features.css';
 import { ThreePointLog, ShootingCard, newShotId, formatPct, shotPct, shotLabel } from './shooting';
 import { conditioningTests, ConditioningTestCard } from './conditioningTest';
 import { recapWeekStart, weekRecap, WeekRecap } from './recap';
+import { ZoneTwoCard, zone2GoalOf } from './aerobic';
 import { FoodJournal, newFoodId } from './FoodJournal';
 import { setFeedbackPreferences, vibrate } from './model';
 import './engine.css';
@@ -359,7 +360,8 @@ export function AccountApp({ userId, userEmail }) {
     // the daily recommendation engine, not just the visual weekly schedule.
     condition: weeklyGamePlan.weekId === weekKey(new Date()) ? weeklyGamePlan.condition : "normal",
     blockedDays: weeklyGamePlan.weekId === weekKey(new Date()) ? (weeklyGamePlan.blockedDays || []) : [],
-  }), [schedule, weeklyGamePlan]);
+    zone2Goal: zone2GoalOf(preferences),
+  }), [schedule, weeklyGamePlan, preferences.zone2Goal]);
 
   // Celebrate genuinely new levels / badges. First run for a given browser sets
   // a silent baseline (so a returning player isn't bombarded with old unlocks).
@@ -583,7 +585,7 @@ export function AccountApp({ userId, userEmail }) {
     const minutes = Number(duration);
     if (!Number.isFinite(minutes) || minutes <= 0) throw new Error('Enter a positive walking duration.');
     const brisk = pace === 'brisk';
-    const label = [brisk ? 'Brisk' : null, minutes + ' min', speed ? speed + ' mph' : null, incline ? incline + '% incline' : null, miles && miles > 0 ? miles + ' mi' : null, notes || null].filter(Boolean).join(' · ');
+    const label = [brisk ? 'Zone 2' : null, minutes + ' min', speed ? speed + ' mph' : null, incline ? incline + '% incline' : null, miles && miles > 0 ? miles + ' mi' : null, notes || null].filter(Boolean).join(' · ');
     // Every walk keeps the "Treadmill Walk" session name (the server-side Engine
     // nudge and older stats look for it); brisk walks are marked by `pace`.
     const payload = { session_name: 'Treadmill Walk', color: C.plum, total_volume: 0,
@@ -594,7 +596,7 @@ export function AccountApp({ userId, userEmail }) {
     showSave(true); setWalkState({ open: false });
     if (editingId == null) {
       const before = engineModel(all).score, after = engineModel(normalizeAll(cardioSessions, nextHistory)).score;
-      setSessionResult({ title: brisk ? 'Brisk walk recorded' : 'Walk recorded', detail: `${minutes} min${brisk ? ' at talk-test pace' : ' easy'}. Engine ${formatEngine(before)} → ${formatEngine(after)}.` });
+      setSessionResult({ title: brisk ? 'Zone 2 walk recorded' : 'Walk recorded', detail: `${minutes} min${brisk ? ' in zone 2' : ' easy'}. Engine ${formatEngine(before)} → ${formatEngine(after)}.` });
       setTab('home'); window.scrollTo({ top: 0, behavior: 'auto' });
     } else toast('Walk updated');
   });
@@ -708,7 +710,7 @@ export function AccountApp({ userId, userEmail }) {
 
         {tab === "home" && <>
           {sessionResult && <section className="engine-card" role="status"><div className="engine-row"><strong>{sessionResult.title}</strong><button className="engine-link" onClick={()=>setSessionResult(null)}>Dismiss</button></div><p>{sessionResult.detail}</p></section>}
-          <EngineHome cardioSessions={cardioSessions} constraints={constraints} preferences={preferences} weeklyGoals={weeklyGoals} courtRatings={courtRatings} onRate={rateCourt} hasDraft={hasDraft} onResume={resumeTraining} onStart={startTraining} onGoTab={setTab} onQuickAdd={()=>setQuickAddOpen(true)} onFastBreak={()=>setFastBreakOpen(true)} onThrees={()=>setShotState({open:true})} onWarmup={()=>setWarmupOpen(true)} onLogGame={logGame} warmedUp={preferences.lastWarmup===todayKey()} onWalk={pace=>setWalkState({open:true,pace})} extraCards={<><ConditioningTestCard compact tests={conditioningTests(dynoSaved, cardioSessions)} onStart={openConditioningTest}/></>} recap={showRecap ? <WeekRecap recap={recap} onDismiss={()=>{setRecapRequested(false);updatePreferences({recapDismissed:recapKey});}} onOpenLog={()=>setTab('history')}/> : null} shooting={shooting} all={all} onOpenAwards={()=>setAwardsOpen(true)} onLogType={type=>setLoggerState({open:true,prefillType:type})}
+          <EngineHome cardioSessions={cardioSessions} constraints={constraints} preferences={preferences} weeklyGoals={weeklyGoals} courtRatings={courtRatings} onRate={rateCourt} hasDraft={hasDraft} onResume={resumeTraining} onStart={startTraining} onGoTab={setTab} onQuickAdd={()=>setQuickAddOpen(true)} onFastBreak={()=>setFastBreakOpen(true)} onThrees={()=>setShotState({open:true})} onWarmup={()=>setWarmupOpen(true)} onLogGame={logGame} warmedUp={preferences.lastWarmup===todayKey()} onWalk={pace=>setWalkState({open:true,pace})} zoneTwo={<ZoneTwoCard compact all={all} preferences={preferences} age={bodyStats.age} onLog={()=>setWalkState({open:true,pace:'brisk'})}/>} extraCards={<><ConditioningTestCard compact tests={conditioningTests(dynoSaved, cardioSessions)} onStart={openConditioningTest}/></>} recap={showRecap ? <WeekRecap recap={recap} onDismiss={()=>{setRecapRequested(false);updatePreferences({recapDismissed:recapKey});}} onOpenLog={()=>setTab('history')}/> : null} shooting={shooting} all={all} onOpenAwards={()=>setAwardsOpen(true)} onLogType={type=>setLoggerState({open:true,prefillType:type})}
             stack={{ d3: !!vitaminD3Log[todayKey()], creatine: !!creatineLog[todayKey()] }}
             onStack={(which) => {
               const day = todayKey();
@@ -746,7 +748,7 @@ export function AccountApp({ userId, userEmail }) {
           onDelete={f => f.kind === 'cardio' ? deleteCardio(f.id) : f.kind === 'shooting' ? deleteShooting(f.id) : deleteLog(f.id)}/>}
 
         {/* ── STATS ── */}
-        {tab === "stats" && <EngineProgress all={all} cardioSessions={cardioSessions} preferences={preferences} courtRatings={courtRatings} onRate={rateCourt} onSettings={()=>setTab("settings")} onEditGame={g=>setLoggerState({open:true,editing:g})} insights={(games, season)=><GameInsights pregame={pregame} cardioSessions={games} seasonName={season.id==='all'?null:season.name} all={all} ratings={courtRatings} onEditGame={g=>setLoggerState({open:true,editing:g})}/>} shooting={<ShootingCard log={shooting} onLog={()=>setShotState({open:true})} onLogFt={()=>setShotState({open:true,kind:'ft'})}/>} extra={<><WeekRecap recap={recap}/><ConditioningTestCard tests={conditioningTests(dynoSaved, cardioSessions)} onStart={openConditioningTest}/></>}><LoadBoundary><StatsTab history={history} weightLog={weightLog} cardioSessions={cardioSessions} legsLog={legsLog} /></LoadBoundary></EngineProgress>}
+        {tab === "stats" && <EngineProgress zoneTwo={<ZoneTwoCard all={all} preferences={preferences} age={bodyStats.age} onLog={()=>setWalkState({open:true,pace:'brisk'})}/>} all={all} cardioSessions={cardioSessions} preferences={preferences} courtRatings={courtRatings} onRate={rateCourt} onSettings={()=>setTab("settings")} onEditGame={g=>setLoggerState({open:true,editing:g})} insights={(games, season)=><GameInsights pregame={pregame} cardioSessions={games} seasonName={season.id==='all'?null:season.name} all={all} ratings={courtRatings} onEditGame={g=>setLoggerState({open:true,editing:g})}/>} shooting={<ShootingCard log={shooting} onLog={()=>setShotState({open:true})} onLogFt={()=>setShotState({open:true,kind:'ft'})}/>} extra={<><WeekRecap recap={recap}/><ConditioningTestCard tests={conditioningTests(dynoSaved, cardioSessions)} onStart={openConditioningTest}/></>}><LoadBoundary><StatsTab history={history} weightLog={weightLog} cardioSessions={cardioSessions} legsLog={legsLog} /></LoadBoundary></EngineProgress>}
 
         {/* ── WEIGHT ── */}
         {tab === "weight" && <WeightScreen weightLog={weightLog} body={bodyStats} busy={busy} onLog={logWeight} onDelete={deleteWeight} onEditGoal={()=>{setTab('settings');window.scrollTo({top:0,behavior:'auto'});}}/>}
@@ -809,7 +811,7 @@ export function AccountApp({ userId, userEmail }) {
       {/* ── QUICK ADD bottom sheet ── */}
       {quickAddOpen && <Sheet label="Quick add" title="Log your work" titleId="quick-add-title" onClose={()=>setQuickAddOpen(false)}>
         {[['On the court',[['game','Basketball','Game or pickup','ball',()=>setLoggerState({open:true,prefillType:'game'})],['threes','100 threes','Total or by spot','target',()=>setShotState({open:true})],['ft','Free throws','Shots and makes','target',()=>setShotState({open:true,kind:'ft'})]]],
-          ['Conditioning',[['sprints','10 sprints','Fast breaks','bolt',()=>setFastBreakOpen(true)],['cross_training','Class','Sweat440','drop',()=>setLoggerState({open:true,prefillType:'cross_training'})],['tabata','Tabata','4-minute intervals','flame',()=>setLoggerState({open:true,prefillType:'tabata'})],['long_interval','Intervals','Other interval work','chart',()=>setLoggerState({open:true,prefillType:'long_interval'})],['brisk_walk','Brisk walk','Can talk, can’t sing','walk',()=>setWalkState({open:true,pace:'brisk'})],['walk','Easy walk','Recovery stroll','walk',()=>setWalkState({open:true,pace:'easy'})]]],
+          ['Conditioning',[['sprints','10 sprints','Fast breaks','bolt',()=>setFastBreakOpen(true)],['cross_training','Class','Sweat440','drop',()=>setLoggerState({open:true,prefillType:'cross_training'})],['tabata','Tabata','4-minute intervals','flame',()=>setLoggerState({open:true,prefillType:'tabata'})],['long_interval','Intervals','Other interval work','chart',()=>setLoggerState({open:true,prefillType:'long_interval'})],['brisk_walk','Zone 2 walk','Builds your aerobic base','walk',()=>setWalkState({open:true,pace:'brisk'})],['walk','Easy walk','Recovery stroll','walk',()=>setWalkState({open:true,pace:'easy'})]]],
           ['Body',[['food','Food','Meals and protein','fuel',()=>setTab('nutrition')],['weight','Weight','Weekly check-in','scale',()=>setTab('weight')]]]].map(([heading,items])=><React.Fragment key={heading}>
           <div className="engine-label engine-section-label">{heading}</div>
           <div className="engine-tiles">{items.map(([key,name,hint,icon,go])=><button key={key} className="engine-tile" aria-label={name} onClick={()=>{setQuickAddOpen(false);go();}}><span className="engine-tile-icon"><Icon name={icon} size={20}/></span><span><strong>{name}</strong><small>{hint}</small></span></button>)}</div>
@@ -831,7 +833,7 @@ export function AccountApp({ userId, userEmail }) {
       )}
 
       {/* ── WALK LOGGER sheet ── */}
-      {walkState.open && <WalkLogger state={walkState} onClose={() => setWalkState({ open: false })} onSave={saveWalk} onDelete={deleteLog} />}
+      {walkState.open && <WalkLogger age={bodyStats.age} state={walkState} onClose={() => setWalkState({ open: false })} onSave={saveWalk} onDelete={deleteLog} />}
       {liftEdit && <LiftDateSheet row={liftEdit} onClose={() => setLiftEdit(null)} onSave={saveLiftDate} onDelete={deleteLog} />}
 
       {/* ── GAMIFICATION overlays ── */}

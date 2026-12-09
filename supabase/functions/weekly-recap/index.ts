@@ -2,6 +2,7 @@
 // A dispatcher cron calls this every 15 minutes, like the other reminders. It
 // sends on Sundays once the ET clock passes reminder_settings('recap').send_time
 // (default 19:00), at most once that day. Tapping it opens /?recap=week.
+// Includes zone 2 minutes and the week's easy/hard split (80/20 target).
 // Engine figures mirror the app: load = minutes × effort, Sweat440 strength
 // classes at 60%, brisk walks in full at effort 4, easy walks at half weight
 // (effort 3), daily decay with tau = 42. Single-owner, like the other reminders.
@@ -55,23 +56,23 @@ Deno.serve(async (_req: Request) => {
     const { data: cardio, error: cErr } = await supabase.from("cardio_sessions")
       .select("workout_type, completed_at, duration_min, rpe, focus, notes, points, rebounds").eq("user_id", userId).limit(10000);
     if (cErr) return json({ error: cErr.message }, 500);
-    let sessions = 0;
+    let sessions = 0, hardMins = 0;
     const games: { points: number | null; rebounds: number | null }[] = [];
     for (const s of cardio || []) {
       const day = etDate(s.completed_at), dur = Number(s.duration_min) || 0;
       add(day, s.workout_type === "cross_training" ? dur * (s.rpe || 8) * (s.focus === "cardio" ? 1 : 0.6) : dur * (s.rpe || 8));
-      if (inWeek(day)) { sessions++; if (s.workout_type === "game") games.push({ points: s.points, rebounds: s.rebounds }); }
+      if (inWeek(day)) { sessions++; hardMins += dur; if (s.workout_type === "game") games.push({ points: s.points, rebounds: s.rebounds }); }
     }
     const { data: workouts, error: wErr } = await supabase.from("workouts").select("session_name, logged_at, exercises").eq("user_id", userId).limit(10000);
     if (wErr) return json({ error: wErr.message }, 500);
-    let brisk = 0;
+    let briskMins = 0, easyMins = 0;
     for (const w of workouts || []) {
       const day = etDate(w.logged_at);
       if (w.session_name === "Treadmill Walk") {
         const ex = (w.exercises || [])[0] || {};
         const mins = Number(ex.duration) || 0, isBrisk = ex.pace === "brisk";
         add(day, isBrisk ? mins * 4 : mins * 0.5 * 3);
-        if (inWeek(day) && isBrisk) brisk++;
+        if (inWeek(day)) { easyMins += mins; if (isBrisk) briskMins += mins; }
       }
       if (inWeek(day)) sessions++;
     }
@@ -89,9 +90,10 @@ Deno.serve(async (_req: Request) => {
     const change = engineEnd - engineStart;
     const best = games.filter(g => g.points != null).sort((a, b) => (b.points || 0) - (a.points || 0))[0];
     const bits = [
+      briskMins ? `${Math.round(briskMins)} min zone 2` : "no zone 2 yet",
+      easyMins + hardMins > 0 ? `${Math.round(easyMins / (easyMins + hardMins) * 100)}% easy (aim for 80%)` : null,
       games.length ? `${games.length} ${games.length === 1 ? "game" : "games"}${best ? ` (best ${best.points} pts${best.rebounds != null ? `, ${best.rebounds} reb` : ""})` : ""}` : null,
       attempts ? `${attempts} threes${counted ? ` at ${Math.round(makes / counted * 100)}%` : ""}` : null,
-      brisk ? `${brisk} brisk ${brisk === 1 ? "walk" : "walks"}` : null,
     ].filter(Boolean);
     const title = `📊 Your week: ${sessions} ${sessions === 1 ? "session" : "sessions"} · Engine ${engineEnd.toFixed(1)} (${change >= 0 ? "▲" : "▼"}${Math.abs(change).toFixed(1)})`;
     const body = bits.length ? `${bits.join(" · ")}. Tap for your full week.` : "Tap to see your week and plan the next one.";

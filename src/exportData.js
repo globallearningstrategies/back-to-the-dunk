@@ -89,7 +89,7 @@ export function activityExport({ cardioSessions = [], history = [], courtRatings
     ...(history || []).filter(Boolean).map(w => {
       if (w.session_name === 'Treadmill Walk') {
         const ex = (w.exercises && w.exercises[0]) || {};
-        return { date: w.logged_at, activity: ex.pace === 'brisk' ? 'Brisk walk' : 'Easy walk', minutes: num(ex.duration),
+        return { date: w.logged_at, activity: ex.pace === 'brisk' ? 'Zone 2 walk' : 'Easy walk', minutes: num(ex.duration),
           miles: num(ex.miles), notes: ex.notes || null };
       }
       return { date: w.logged_at, activity: 'Lift', volume: num(w.total_volume),

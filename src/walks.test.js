@@ -19,8 +19,8 @@ test('brisk walks earn full Engine credit at effort 4; easy and older walks keep
 
 test('the activity log names brisk walks', () => {
   const feed = buildFeed([], [row(1, 'brisk'), row(2, 'easy')], {});
-  expect(feed.map(f => f.title).sort()).toEqual(['Brisk walk', 'Walk']);
-  expect(feed.find(f => f.title === 'Brisk walk').detail).toBe('45 min');
+  expect(feed.map(f => f.title).sort()).toEqual(['Walk', 'Zone 2 walk']);
+  expect(feed.find(f => f.title === 'Zone 2 walk').detail).toBe('45 min');
 });
 
 describe('walk logger', () => {
@@ -33,14 +33,14 @@ describe('walk logger', () => {
   test('opens on brisk pace, explains the talk test, previews credit and saves the pace', async () => {
     const save = jest.fn();
     await flush(() => root.render(<WalkLogger state={{ open: true, pace: 'brisk' }} onClose={() => {}} onSave={save}/>));
-    expect(div.textContent).toContain('Log a brisk walk');
+    expect(div.textContent).toContain('Log a zone 2 walk');
     expect(div.textContent).toContain('you couldn’t sing');
-    await click('Log brisk walk');
+    await click('Log zone 2 walk');
     expect(save).not.toHaveBeenCalled();
     expect(div.querySelector('[role="alert"]').textContent).toContain('minutes');
     await click('45 min');
     expect(div.textContent).toContain('Adds about +4.3');
-    await click('Log brisk walk');
+    await click('Log zone 2 walk');
     expect(save).toHaveBeenCalledWith(expect.objectContaining({ duration: '45', pace: 'brisk' }));
   });
 

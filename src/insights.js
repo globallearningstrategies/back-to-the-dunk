@@ -19,7 +19,7 @@ export function dayBeforeKind(all, game) {
   const sessions = all.filter(s => startOfDay(s.date).getTime() === prev && String(s.id) !== String(game.id));
   const hard = sessions.find(s => isHardType(s.type));
   if (hard) return { kind: 'hard', label: hard.type === 'cross_training' ? 'Sweat440' : sessionLabel(hard) };
-  if (sessions.some(isBriskWalk)) return { kind: 'light', label: 'Brisk walk' };
+  if (sessions.some(isBriskWalk)) return { kind: 'light', label: 'Zone 2 walk' };
   if (sessions.some(s => s.type === 'walk')) return { kind: 'light', label: 'Easy walk' };
   return { kind: 'light', label: 'Rest' };
 }

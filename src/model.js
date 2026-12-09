@@ -356,7 +356,7 @@ export const SCI = {
   tabataRecover: "That all-out effort flooded your muscles with metabolites and taxed your nervous system. A lighter day clears them out and lets the adaptation set in, so your next hard effort actually feels easier.",
   liftRecover: "Your muscles are still rebuilding from that lift — the 'make me stronger' signal (protein synthesis) stays switched on for a day or two. Give them the day and they come back denser and more powerful.",
   overtrain: "Stacking hard days piles up fatigue faster than your body can clear it — stress hormones like cortisol stay elevated and performance dips. A true rest day resets your nervous system so your next session is sharp, not flat.",
-  brisk: "Zone-2 work — steady effort where you can still talk — grows the heart’s stroke volume and the muscles’ capillaries and mitochondria. It builds the aerobic base that keeps your legs under you in the fourth quarter, and it’s easy enough to recover from by the next hard day.",
+  brisk: "Zone 2 — steady work you can talk through but couldn’t sing through — is the foundation: it grows the heart’s stroke volume and the muscles’ capillaries and mitochondria, so you recover faster between hard efforts and keep your legs in the fourth quarter. Aim for about 80% of conditioning time here and about 20% hard. It’s easy enough to repeat most days and to recover from before the next hard session.",
   walk: "An easy walk pumps fresh blood through tired muscles — flushing out waste and delivering nutrients — and nudges you into 'rest-and-digest' mode. It actually speeds recovery more than sitting still, with zero added stress.",
   targetsMet: "You've banked the week's hard work. More isn't better here — you get fitter between sessions, not during them. The recovery is part of the plan, not a break from it.",
   gameCovered: "A full game is a huge fuel-burning, high-impact load — it counts as a hard session. Let your legs bounce back before the next push.",
@@ -423,7 +423,7 @@ export function normalizeSessions(rows) {
 export const FAST_BREAK_NOTES = "Fast break · 10 sprints · walk-back recovery";
 export const isSprintSession = s => !!s && s.type === "long_interval" && s.sprints === true;
 
-export const BRISK_WALK = { rpe: 4, label: "Brisk walk", test: "Can talk, can’t sing", defaultDurationMin: 40, weeklyTarget: 3 };
+export const BRISK_WALK = { rpe: 4, label: "Zone 2 walk", test: "Can talk, can’t sing", defaultDurationMin: 40, weeklyMinutes: 150 };
 export const isBriskWalk = s => s && s.type === "walk" && s.pace === "brisk";
 // Plan items: a brisk walk is training, an easy walk is recovery.
 // The plan's long-interval session is logged as 10 sprints, so it's named that way.
@@ -434,7 +434,7 @@ export const sessionLabel = s => isBriskWalk(s) ? BRISK_WALK.label : isSprintSes
 export const cardioRowLabel = r => r.workout_type === "long_interval" && r.notes === FAST_BREAK_NOTES ? "10 sprints"
   : typeof r.notes === "string" && r.notes.startsWith("Dyno day") ? "Conditioning test"
   : r.workout_type === "game" ? "Basketball game" : RECOVERY.TYPES[r.workout_type]?.label || r.workout_type;
-export const planItemMinutes = it => it.type === "walk" && it.pace === "brisk" ? BRISK_WALK.defaultDurationMin : RECOVERY.TYPES[it.type].defaultDurationMin;
+export const planItemMinutes = it => it.type === "walk" && it.pace === "brisk" ? (it.minutes || BRISK_WALK.defaultDurationMin) : RECOVERY.TYPES[it.type].defaultDurationMin;
 export const isRecoveryPlan = items => !items || !items.length || items.every(it => it.type === "walk" && it.pace !== "brisk");
 
 export function normalizeAll(cardioRows, workoutRows) {
@@ -510,7 +510,16 @@ export function recommend(allSessions, refDate, constraints = {}) {
   const rest = (reason, science) => mk("rest", [], reason, science);
 
   const walkOwed = done.walk < T.walk.weeklyTarget && !todays.some(s => s.type === "walk");
-  const briskDone = t7.filter(s => s.type === "walk" && s.pace === "brisk").length;
+  // Zone 2 this calendar week (Mon–Sun) against the weekly minutes goal, and the
+  // week's 80/20 split of easy (walks) vs hard conditioning minutes.
+  const weekStart = startOfWeek(ref);
+  const thisWeek = allSessions.filter(s => s.date >= weekStart && s.date < addDays(ref, 1));
+  const minsOf = list => list.reduce((n, s) => n + (Number(s.duration) || 0), 0);
+  const zone2Goal = Number(constraints.zone2Goal) || BRISK_WALK.weeklyMinutes;
+  const zone2Done = minsOf(thisWeek.filter(s => s.type === "walk" && s.pace === "brisk"));
+  const easyMins = minsOf(thisWeek.filter(s => s.type === "walk"));
+  const hardMins = minsOf(thisWeek.filter(s => isHardType(s.type) && s.type !== "lift"));
+  const easyShare = easyMins + hardMins > 0 ? easyMins / (easyMins + hardMins) : null;
 
   // On a non-hard day, an owed walk is the active-recovery pick; else rest.
   const recoveryDay = (why, restSci) => walkOwed
@@ -520,9 +529,17 @@ export function recommend(allSessions, refDate, constraints = {}) {
   // On an open, non-hard day a brisk walk (talk test: can talk, can't sing)
   // builds the Engine without adding hard-day load. Easy walks stay the pick
   // when legs need protecting: after hard work, before a game, on Shabbat.
-  const openDay = (why, restSci) => !todays.some(s => s.type === "walk") && briskDone < BRISK_WALK.weeklyTarget
-    ? mk("train", [{ type: "walk", pace: "brisk" }], `${why} A brisk walk — you can talk but not sing — builds your Engine without adding hard-day load (${briskDone}/${BRISK_WALK.weeklyTarget} this week).`, SCI.brisk)
-    : recoveryDay(why, restSci);
+  // On any open, non-hard day, zone 2 is the default: it builds the aerobic
+  // base (the 80 of 80/20) without adding hard-day load. Easy walks stay the
+  // pick when legs need protecting: after hard work today, before a game,
+  // on Shabbat, on low-energy days.
+  const openDay = (why, restSci, note = "") => {
+    if (todays.some(s => s.type === "walk")) return recoveryDay(why, restSci);
+    const left = Math.max(0, zone2Goal - zone2Done);
+    const minutes = Math.max(30, Math.min(60, Math.round((left || 30) / 5) * 5));
+    const progress = left > 0 ? `${Math.round(zone2Done)}/${zone2Goal} zone 2 minutes this week.` : "Weekly zone 2 goal met — extra easy minutes still build the base.";
+    return mk("train", [{ type: "walk", pace: "brisk", minutes }], `${why} ${note}Zone 2 walk, about ${minutes} min — you can talk but not sing. ${progress}`, SCI.brisk);
+  };
 
   // Which "still recovering" note fits the last hard session?
   const recoverSci = (type) => type === "long_interval" ? SCI.liRecover : type === "lift" || type === "cross_training" ? SCI.liftRecover : type === "game" ? SCI.gameCovered : SCI.tabataRecover;
@@ -598,7 +615,7 @@ export function recommend(allSessions, refDate, constraints = {}) {
 
   // 3) Spacing — keep hard days apart (games/brutal sessions need longer).
   if (lastHard && daysSinceHard < requiredGapAfter(lastHard)) {
-    if (lastHard.type === "game") return recoveryDay(`Hard game ${agoWord(daysSinceHard)} still counts as load.`, recoverSci(lastHard.type));
+    if (lastHard.type === "game") return openDay(`Hard game ${agoWord(daysSinceHard)} still counts as load.`, recoverSci(lastHard.type), "Keep today truly conversational. ");
     return openDay(`Hard ${T[lastHard.type].short} ${agoWord(daysSinceHard)} — space the hard days out.`, recoverSci(lastHard.type));
   }
 
@@ -624,6 +641,11 @@ export function recommend(allSessions, refDate, constraints = {}) {
 
   if (primary === "long_interval") {
     return mk("train", [{ type: "long_interval" }], `Sprint session owed (${done.long_interval}/${targetLI}) and you're recovered — the week's marquee session.`, SCI.liDo);
+  }
+  // 80/20 guard: when this week is already intensity-heavy and zone 2 is behind,
+  // a zone 2 day rebalances before another Tabata. Sprint sessions still run.
+  if (primary === "tabata" && easyShare != null && easyShare < 0.6 && zone2Done < zone2Goal) {
+    return openDay(`This week is ${Math.round((1 - easyShare) * 100)}% hard minutes so far.`, SCI.brisk, "Zone 2 restores the 80/20 balance. ");
   }
   if (primary === "tabata") {
     // Keep conditioning recommendations focused; strength work belongs inside Sweat440 classes.
@@ -656,7 +678,7 @@ export function buildPlan(allSessions, fromDate, nDays, constraints = {}) {
     out.push({ date: day, ...r });
     (r.items || []).forEach(it => {
       const def = RECOVERY.TYPES[it.type];
-      work.push({ type: it.type, code: it.code, pace: it.pace, date: day, rpe: it.pace === "brisk" ? BRISK_WALK.rpe : def.defaultRPE, duration: it.pace === "brisk" ? BRISK_WALK.defaultDurationMin : def.defaultDurationMin, planned: true });
+      work.push({ type: it.type, code: it.code, pace: it.pace, date: day, rpe: it.pace === "brisk" ? BRISK_WALK.rpe : def.defaultRPE, duration: it.pace === "brisk" ? (it.minutes || BRISK_WALK.defaultDurationMin) : def.defaultDurationMin, planned: true });
     });
   }
   return out;
