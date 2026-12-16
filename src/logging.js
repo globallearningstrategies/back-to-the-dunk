@@ -29,7 +29,7 @@ export function ConditioningLogger({ state, onClose, onSave, onDelete }) {
   const [assists, setAssists] = useState(editing && editing.assists != null ? String(editing.assists) : "");
   const [steals, setSteals] = useState(editing && editing.steals != null ? String(editing.steals) : "");
   const [threes, setThrees] = useState(editing && editing.threes_made != null ? String(editing.threes_made) : "");
-  // Sweat440 focus: default follows the class rotation for the session's weekday,
+  // Class focus (only when editing a past class): default follows the class rotation,
   // until the user picks one explicitly.
   const [focus, setFocus] = useState(editing ? (editing.focus || null) : null);
   const [touchedFocus, setTouchedFocus] = useState(editing ? editing.focus != null : false);
@@ -89,7 +89,7 @@ export function ConditioningLogger({ state, onClose, onSave, onDelete }) {
     {state.warn && <p className="engine-muted">⚠ {state.warn}</p>}
     {!state.lockType && <>
       <div className="engine-label" style={{ marginTop: 10 }}>Type</div>
-      <div className="engine-actions" role="group" aria-label="Session type">{CONDITIONING_TYPES.map(tk => RECOVERY.TYPES[tk]).map(t =>
+      <div className="engine-actions" role="group" aria-label="Session type">{CONDITIONING_TYPES.filter(tk => tk !== "cross_training" || type === "cross_training").map(tk => RECOVERY.TYPES[tk]).map(t =>
         <button key={t.key} type="button" className="engine-button" aria-pressed={type === t.key} onClick={() => chooseType(t.key)}>{t.emoji} {t.short}</button>)}</div>
     </>}
 

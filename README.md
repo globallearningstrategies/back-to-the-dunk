@@ -21,6 +21,9 @@ Run `npm run lint`, `npm test -- --runInBand`, and `npm run build`. GitHub Actio
 - `src/GameDayWarmup.js`: the 10-minute, 4-phase pre-game warm-up (optional countdown with chimes/vibration, Skip/Next, check-off mode, screen kept awake). Its card leads Today on game nights.
 - `src/insights.js`: game insights — points after a hard vs light day before, and Engine vs points.
 - `src/WeightScreen.js`: weight progress toward your own start/goal (set in Settings) and the body settings form.
+- `src/lifting.js`: the A/B lifting plan (Mon A: squat, bench, chest-supported row; Fri B: RDL, lat pulldown / assisted pull-up, incline DB press / overhead press; optional box-jump and calf-raise finishers), the weekly template, automatic progression, PRs, XP/levels, weekly streak, badges, strength score and the dunk meter. Reads old lift records too, so progression continues from real numbers.
+- `src/LiftWorkout.js`: one-exercise-per-screen gym flow with the "Last time → Today" line, ±5 lb, plate/dumbbell/stack visuals (`src/plates.js`), one-tap Done, rest timer. Locked to a preview until Settings → Shoulder cleared.
+- `src/liftGame.js`: level card, PR celebration, strength charts, Rim grab → Dunk meter. `src/weekPlan.js`: Plan tab week and Today's item.
 - `src/data/outbox.js`: offline queue — games, sessions, walks, lifts and weigh-ins saved with no connection are kept on the device and synced in order later.
 - `src/seasons.js`: named seasons (each runs until the next starts) used by season stats and game insights.
 - `src/recap.js`: weekly recap card (Mon–Sun). `src/pregame.js`: sleep/legs pre-game check. `src/conditioningTest.js`: 12-minute test (VO₂max) trend.

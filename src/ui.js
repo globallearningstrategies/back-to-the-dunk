@@ -246,6 +246,7 @@ const ICONS = {
   trash: <><path d="M4 7h16M10 3.5h4M6 7l1 13h10l1-13M10 11v5M14 11v5"/></>,
   chevron: <path d="m6 9 6 6 6-6"/>,
   plus: <path d="M12 5v14M5 12h14"/>,
+  dumbbell: <><path d="M3 10v4M21 10v4M6 7v10M18 7v10M6 12h12"/></>,
   target: <><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="0.6"/></>,
   bolt: <path d="M13 2.5 5 13.5h6l-1 8 8-11h-6l1-8Z"/>,
   walk: <><circle cx="13" cy="4.5" r="1.8"/><path d="m9 21 2.5-6-2-3 1-4.5 3.5 1 2 3.5 3 1M8 10l2.5-2.5M13.5 15l2.5 6"/></>,

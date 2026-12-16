@@ -35,11 +35,10 @@ test('zone 2 heart rate comes from age, and the goal has sensible bounds', () =>
 
 test('the zone 2 card shows minutes against the goal, the 80/20 split and the heart-rate range', async () => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-  jest.useFakeTimers({ now });
   const div = document.createElement('div'); document.body.appendChild(div); const root = createRoot(div);
   const all = normalizeAll([cardio('t', 'tabata', '2026-12-08T08:00:00', 20)], [walk(1, '2026-12-07T09:00:00', 60), walk(2, '2026-12-09T07:00:00', 30)]);
   const log = jest.fn();
-  await act(async () => root.render(<ZoneTwoCard all={all} preferences={{ zone2Goal: 180 }} age={47} onLog={log}/>));
+  await act(async () => root.render(<ZoneTwoCard all={all} preferences={{ zone2Goal: 180 }} age={47} onLog={log} now={now}/>));
   expect(div.textContent).toContain('90 / 180 min zone 2');
   expect(div.textContent).toContain('82% easy · 18% hard');
   expect(div.textContent).toContain('Right on 80/20');
@@ -47,5 +46,5 @@ test('the zone 2 card shows minutes against the goal, the 80/20 split and the he
   expect(div.querySelector('[role="progressbar"]').getAttribute('aria-valuenow')).toBe('90');
   await act(async () => [...div.querySelectorAll('button')].find(b => b.textContent === 'Log zone 2').click());
   expect(log).toHaveBeenCalled();
-  await act(async () => root.unmount()); div.remove(); jest.useRealTimers();
+  await act(async () => root.unmount()); div.remove();
 });

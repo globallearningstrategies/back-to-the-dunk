@@ -1,0 +1,138 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { beep, vibrate } from './model';
+import { Confetti } from './ui';
+import { EXERCISES, liftXP, liftStreak, strengthScore, dunkMeter, bests, topSetSeries, weeklyVolume, personalRecords } from './lifting';
+
+/* Gamification UI for the lifting plan: level + XP bar, PR celebration,
+   strength charts, and the "Rim grab → Dunk" meter. Just you — no social. */
+
+export function LevelCard({ history, streakOptions, compact = false, onOpen }) {
+  const xp = useMemo(() => liftXP(history), [history]);
+  const streak = useMemo(() => liftStreak(history, streakOptions), [history, streakOptions]);
+  return <section className="engine-card lvl-card" aria-label="Strength level">
+    <div className="engine-row">
+      <span className="engine-label">Strength level</span>
+      {onOpen && <button className="engine-link" onClick={onOpen}>Trophies</button>}
+    </div>
+    <div className="lvl-row">
+      <div className="lvl-badge" aria-hidden="true"><span>{xp.level}</span></div>
+      <div className="lvl-main">
+        <strong>Level {xp.level}</strong>
+        <div className="lvl-bar" role="progressbar" aria-label="XP to next level" aria-valuemin={0} aria-valuemax={xp.needed} aria-valuenow={xp.into}><div style={{ width: `${Math.round(xp.progress * 100)}%` }}/></div>
+        <span className="engine-muted">{xp.into} / {xp.needed} XP to level {xp.level + 1} · {xp.xp} total</span>
+      </div>
+    </div>
+    {!compact && <p className="engine-muted">+10 XP per set · +5 when you hit the top of the range · +50 for a PR · +20 for finishing a workout.</p>}
+    <div className="lvl-streak"><span aria-hidden="true">🔥</span> <strong>{streak.current}-week streak</strong> <span className="engine-muted">· this week {Math.min(2, streak.thisWeek)}/2 lift days{streak.best > streak.current ? ` · best ${streak.best}` : ''}</span></div>
+  </section>;
+}
+
+export function PRCelebration({ prs = [], xp, level, motion = true, onClose }) {
+  const [i, setI] = useState(0);
+  useEffect(() => {
+    beep(784, 0.1, 0.25); setTimeout(() => beep(1047, 0.16, 0.25), 140);
+    vibrate([40, 50, 80]);
+  }, [i]);
+  const items = [...prs.map(p => ({ kind: 'pr', ...p })), ...(level ? [{ kind: 'level', level }] : [])];
+  const item = items[i];
+  if (!item) return null;
+  const next = () => (i + 1 < items.length ? setI(i + 1) : onClose());
+  return <div className="backdrop pr-backdrop" onClick={onClose} role="dialog" aria-modal="true" aria-label={item.kind === 'pr' ? 'New personal record' : 'Level up'}>
+    <Confetti show={motion} onDone={() => {}}/>
+    <div className="pr-card" onClick={e => e.stopPropagation()}>
+      <div className="pr-kicker">{item.kind === 'pr' ? 'New PR' : 'Level up'}</div>
+      <div className="pr-medal" aria-hidden="true">{item.kind === 'pr' ? '🏆' : '⬆️'}</div>
+      {item.kind === 'pr' ? <>
+        <h2>{item.exercise}</h2>
+        <div className="pr-value">{item.value} lb{item.type === 'e1rm' ? <small> est. 1-rep max</small> : null}</div>
+        <p className="pr-prev">Previous best: {item.previous} lb · +{Math.round(item.value - item.previous)} lb</p>
+      </> : <>
+        <h2>Level {item.level}</h2>
+        <p className="pr-prev">Strength level up. Keep stacking sessions.</p>
+      </>}
+      {xp ? <p className="pr-xp">+{xp} XP this workout</p> : null}
+      <button className="engine-button primary pr-next" onClick={next}>{i + 1 < items.length ? 'Next' : "Let's go"}</button>
+      <button className="engine-link" onClick={onClose}>Skip</button>
+    </div>
+  </div>;
+}
+
+function LineChart({ points, unit = 'lb', label }) {
+  const [sel, setSel] = useState(null);
+  if (points.length < 2) return <p className="engine-muted">{points.length ? `One session so far: ${points[0].weight} ${unit}. The line starts with your next one.` : 'No sessions yet.'}</p>;
+  const W = 340, H = 170, L = 36, R = 10, T = 12, B = 26;
+  const ys = points.map(p => p.weight), lo = Math.floor((Math.min(...ys) - 5) / 5) * 5, hi = Math.ceil((Math.max(...ys) + 5) / 5) * 5;
+  const x = i => L + (i / (points.length - 1)) * (W - L - R), y = v => T + (hi - v) / (hi - lo) * (H - T - B);
+  const path = points.map((p, i) => `${i ? 'L' : 'M'}${x(i)},${y(p.weight)}`).join(' ');
+  const pick = sel != null ? points[sel] : points[points.length - 1];
+  return <>
+    <svg className="sc-line" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${label}: top-set weight over ${points.length} sessions, ${points[0].weight} to ${points[points.length - 1].weight} ${unit}`}>
+      {[hi, (hi + lo) / 2, lo].map(v => <g key={v}><line x1={L} x2={W - R} y1={y(v)} y2={y(v)} className="sc-grid"/><text x={L - 6} y={y(v) + 4} textAnchor="end" className="sc-tick">{Math.round(v)}</text></g>)}
+      <path d={path} className="sc-path"/>
+      {points.map((p, i) => <g key={i} onClick={() => setSel(i)} className="sc-dot-hit"><circle cx={x(i)} cy={y(p.weight)} r="14" fill="transparent"/><circle cx={x(i)} cy={y(p.weight)} r={sel === i ? 6 : 4.5} className="sc-dot"/><title>{`${p.date.toLocaleDateString()} · ${p.weight} ${unit}`}</title></g>)}
+      <text x={L} y={H - 6} className="sc-tick">{points[0].date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</text>
+      <text x={W - R} y={H - 6} textAnchor="end" className="sc-tick">{points[points.length - 1].date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</text>
+    </svg>
+    <p className="engine-muted" role="status">{pick.date.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })} · top set <strong>{pick.weight} {unit}</strong> · est. 1RM {pick.e1rm} lb</p>
+  </>;
+}
+
+function VolumeBars({ weeks }) {
+  const max = Math.max(1, ...weeks.map(w => w.volume));
+  return <div className="sc-vol" role="img" aria-label={`Weekly lifting volume, last ${weeks.length} weeks: ${weeks.map(w => Math.round(w.volume)).join(', ')} lb`}>
+    {weeks.map(w => <div className="sc-vol-col" key={w.key} title={`${w.week.toLocaleDateString()} · ${Math.round(w.volume).toLocaleString()} lb`}>
+      <div className="sc-vol-track"><div style={{ height: `${w.volume / max * 100}%` }}/></div>
+      <span>{w.week.toLocaleDateString(undefined, { month: 'numeric', day: 'numeric' })}</span>
+    </div>)}
+  </div>;
+}
+
+export function StrengthProgress({ history }) {
+  const charted = ['squat', 'bench', 'row', 'rdl', 'lat', 'incline'];
+  const [ex, setEx] = useState('squat');
+  const def = EXERCISES[ex];
+  const series = useMemo(() => topSetSeries(history, def), [history, def]);
+  const weeks = useMemo(() => weeklyVolume(history, 8), [history]);
+  const score = useMemo(() => strengthScore(history), [history]);
+  const prs = useMemo(() => personalRecords(history), [history]);
+  const best = useMemo(() => bests(history), [history]);
+  return <>
+    <section className="engine-card" aria-label="Strength score">
+      <span className="engine-label">Strength score</span>
+      <div className="engine-row"><div className="engine-number">{score.score}</div><span className="engine-muted" style={{ textAlign: 'right' }}>{prs.length} PR{prs.length === 1 ? '' : 's'} so far</span></div>
+      <p className="engine-muted">Your estimated one-rep maxes added up: {score.parts.map(p => `${p.name.replace('Barbell ', '')} ${p.e1rm || '—'}`).join(' + ')}. It rises every time one of them does.</p>
+    </section>
+    <section className="engine-card" aria-label="Lift progress">
+      <span className="engine-label">Top set over time</span>
+      <div className="engine-chips" role="group" aria-label="Exercise">{charted.map(id => <button key={id} className="engine-chip" aria-pressed={ex === id} onClick={() => setEx(id)}>{EXERCISES[id].name.replace('Barbell ', '').replace('Incline Dumbbell Press', 'Incline press').replace('Chest-Supported Row', 'Row').replace('Romanian Deadlift', 'RDL')}</button>)}</div>
+      <h3 style={{ margin: '6px 0 0' }}>{def.name}{best[ex] ? <span className="engine-muted"> · best {best[ex].weight} {def.kind === 'dumbbell' ? 'lb each' : 'lb'}</span> : null}</h3>
+      <LineChart points={series} unit={def.kind === 'dumbbell' ? 'lb each' : 'lb'} label={def.name}/>
+    </section>
+    <section className="engine-card" aria-label="Weekly volume">
+      <span className="engine-label">Total volume per week</span>
+      <h2>{Math.round(weeks[weeks.length - 1].volume).toLocaleString()} <span className="engine-muted aero-of">lb this week</span></h2>
+      <VolumeBars weeks={weeks}/>
+      <p className="engine-muted">Weight × reps for every set (dumbbells count both hands).</p>
+    </section>
+  </>;
+}
+
+export function DunkMeter({ history, weightLog = [], body = {}, onLogWeight }) {
+  const best = bests(history);
+  const latest = weightLog[0];
+  const bodyweight = latest ? Number(latest.weight) : Number(body.weightLbs) || null;
+  const m = dunkMeter({ squatE1rm: best.squat ? best.squat.e1rm : 0, bodyweight, startWeight: Number(body.startWeight) || 225, goalWeight: Number(body.goalWeight) || 200 });
+  const stale = !latest || Date.now() - new Date(latest.logged_at).getTime() > 7 * 86400000;
+  return <section className="engine-card" aria-label="Rim grab to dunk">
+    <span className="engine-label">Back to the dunk</span>
+    <h2>{m.stage}</h2>
+    <div className="dunk-track" role="meter" aria-label="Rim grab to dunk meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(m.value * 100)}>
+      <div className="dunk-fill" style={{ width: `${Math.round(m.value * 100)}%` }}/>
+      <span className="dunk-ball" style={{ left: `${Math.round(m.value * 100)}%` }} aria-hidden="true">🏀</span>
+      <span className="dunk-mark" style={{ left: '50%' }} aria-hidden="true"/>
+    </div>
+    <div className="engine-row engine-muted dunk-labels"><span>Touching net</span><span>Rim grab</span><span>Dunk</span></div>
+    <p className="engine-muted">Fills as your squat gets stronger relative to your bodyweight ({m.ratio ? `${m.ratio.toFixed(2)}× now` : 'log a squat to start'}; 1.75× fills the strength part) and as your weight moves toward your goal. A motivation meter, not a prediction.</p>
+    {stale && onLogWeight && <button className="engine-link" onClick={onLogWeight}>Log this week’s weight (optional)</button>}
+  </section>;
+}

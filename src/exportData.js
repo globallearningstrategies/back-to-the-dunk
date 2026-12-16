@@ -57,7 +57,7 @@ export function cardioActivityName(r) {
   switch (r.workout_type) {
     case 'cross_training': {
       const cls = (r.class_name || '').replace(/^SWEAT440\s*/i, '').trim();
-      return cls ? `Sweat440 ${cls}` : 'Sweat440';
+      return cls ? `Class (${cls})` : 'Class';
     }
     default: return cardioRowLabel(r) || 'Activity';
   }

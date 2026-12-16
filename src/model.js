@@ -209,19 +209,6 @@ export const injectStyles = (force) => {
   document.head.appendChild(style);
 };
 
-export const SESSIONS = [
-  {
-    id: "lift", code: "L", name: "Strength & Power", location: "Gym", color: C.rust,
-    exercises: [
-      { id: "a1", name: "Barbell Squat",      sets: 4, reps: 6,  barbell: true,    note: "Full depth" },
-      { id: "a2", name: "Bench Press",        sets: 4, reps: 8,  barbell: true,    note: "Controlled descent" },
-      { id: "a3", name: "Romanian Deadlift",  sets: 3, reps: 8,  barbell: true,    note: "Hinge, don't squat" },
-      { id: "a4", name: "Box Jump",           sets: 4, reps: 5,  bodyweight: true, note: "Max height" },
-      { id: "a5", name: "Calf Raise",         sets: 4, reps: 20,                   note: "Slow & controlled" },
-    ]
-  }
-];
-
 export const TABATA_CONFIG = { rounds: 8, sprintSec: 20, restSec: 10 };
 
 export const RECOVERY = {
@@ -259,7 +246,7 @@ export const RECOVERY = {
       blurb: "Historical strength session",
     },
     cross_training: {
-      key: "cross_training", label: "Sweat440", short: "S440", emoji: "💦", colorKey: "pink",
+      key: "cross_training", label: "Class", short: "Class", emoji: "💦", colorKey: "pink",
       defaultDurationMin: 40, defaultRPE: 8,
       hard: true,        // a full hard session, whatever the day's focus
       scheduled: false,  // class runs on its own schedule; logged, never recommended
@@ -366,7 +353,7 @@ export const SCI = {
   lift: "Lifting creates tiny tears and a 'come back stronger' signal — muscle-building stays elevated for 24–48 hours. Add a little each time and you get denser, more powerful, more explosive off the floor.",
   restart: "After time off, aerobic fitness fades first (detraining). A single Tabata wakes the system back up without overwhelming it — give it a session or two and muscle memory snaps your old capacity back fast.",
   gameDo: "Game night is your hard session — full-court running is a big conditioning and impact load. Empty the tank on the court; the engine counts it as this week's hard work and recovers you around it.",
-  crossDo: "Sweat440 day — 40 minutes at class pace is a full hard session, whether it's legs, cardio, or upper. The engine counts it as today's hard work and recovers you around it.",
+  crossDo: "Class day — a full hard session. The engine counts it as today's hard work and recovers you around it.",
   preGame: "Game tomorrow — keep your legs fresh today. Show up with full glycogen stores and springy legs, not sore ones. A short walk is fine; save the intensity for the court.",
   shabbat: "It's Shabbat — your built-in rest day. Recovery is when the adaptations actually happen, so a full day off is a feature, not a gap. An easy walk is perfectly in keeping if you're already out.",
 };
@@ -545,13 +532,13 @@ export function recommend(allSessions, refDate, constraints = {}) {
   const recoverSci = (type) => type === "long_interval" ? SCI.liRecover : type === "lift" || type === "cross_training" ? SCI.liftRecover : type === "game" ? SCI.gameCovered : SCI.tabataRecover;
 
   // Weekly conditioning targets, reduced by any games played (lowest priority first).
-  // Basketball games and every Sweat440 class are meaningful conditioning load, regardless of class focus.
+  // Basketball games and past classes are meaningful conditioning load.
   let targetTab = T.tabata.weeklyTarget, targetLI = T.long_interval.weeklyTarget, off = done.game + done.cross_training;
   const ct = Math.min(targetTab, off); targetTab -= ct; off -= ct;
   const cl = Math.min(targetLI, off); targetLI -= cl; off -= cl;
   const owedLI = Math.max(0, targetLI - done.long_interval);
   const owedTab = Math.max(0, targetTab - done.tabata);
-  // Sweat440 is the preferred strength-and-conditioning session; no standalone lift target.
+  // Lifting follows the fixed A/B plan (lifting.js), not this recommender.
   const owedLift = 0;
   const canRampHard = band !== "restart" && band !== "fresh" && !(band === "ease" && daysSinceHard >= RECOVERY.reentryTabataAfterDays);
 
@@ -562,15 +549,8 @@ export function recommend(allSessions, refDate, constraints = {}) {
   const gameToday = gameOn(ref) && !todays.some(s => s.type === "game");
   const gameTomorrow = gameOn(addDays(ref, 1));
   const classWeekMatches = constraints.classWeekId && dateKey(new Date(constraints.classWeekId + "T12:00:00")) === dateKey(new Date(startOfWeek(ref)));
-  // Monday is the default Sweat440 day when no recurring class schedule has been configured.
-  // An explicit weekly class selection (including an empty selection) always takes precedence.
-  const hasRecurringClassSchedule = Array.isArray(constraints.classDows) && constraints.classDows.length > 0;
-  const classScheduled = classWeekMatches
-    ? (constraints.classDates || []).includes(dateKey(ref))
-    : hasRecurringClassSchedule
-      ? constraints.classDows.includes(dow)
-      : dow === 1;
-  const classToday = classScheduled && !todays.some(s => s.type === "cross_training");
+  // Classes are no longer part of the plan; past class sessions still count as load.
+  const classToday = false;
 
   // Health and availability override the plan. Never prescribe hard training while sick,
   // and respect a day the user explicitly blocked in the weekly planner.
@@ -599,10 +579,6 @@ export function recommend(allSessions, refDate, constraints = {}) {
   }
   if (condition === "low") {
     return recoveryDay("Low energy today — skip extra hard training. Rest or take an easy walk, then reassess tomorrow.", SCI.walk);
-  }
-  if (classToday) {
-    if (daysSinceHard === 1) flags.push("Class lands the day after a hard session — pace yourself in there.");
-    return mk("train", [{ type: "cross_training" }], `Sweat440 day 💦 — ${S440_CLASSES[dow] ? S440_CLASSES[dow].name.replace("SWEAT440 ", "") : "class"} is today's hard session.`, SCI.crossDo);
   }
   if (gameTomorrow) {
     return recoveryDay("Game tomorrow — keep your legs fresh today.", SCI.preGame);
@@ -648,10 +624,10 @@ export function recommend(allSessions, refDate, constraints = {}) {
     return openDay(`This week is ${Math.round((1 - easyShare) * 100)}% hard minutes so far.`, SCI.brisk, "Zone 2 restores the 80/20 balance. ");
   }
   if (primary === "tabata") {
-    // Keep conditioning recommendations focused; strength work belongs inside Sweat440 classes.
+    // Keep conditioning recommendations focused; lifting follows the A/B plan.
     return mk("train", [{ type: "tabata" }], `Tabata owed (${done.tabata}/${targetTab}) and you're recovered — quick and hard.`, SCI.tabata);
   }
-  // No standalone lifting recommendation: strength work is covered by Sweat440.
+  // No lifting recommendation here: lifting follows the A/B plan.
   // Everything's met → recovery day.
   if (done.game > 0) return openDay("A game in the last 7 days already counts toward your hard sessions.", SCI.gameCovered);
   return openDay("Weekly conditioning targets met.", SCI.targetsMet);
@@ -665,8 +641,8 @@ export function isGameNight(constraints = {}, d = new Date()) {
   if (constraints.gameWeekId && dateKey(new Date(constraints.gameWeekId + "T12:00:00")) === dateKey(new Date(weekStart))) {
     return (constraints.gameDates || []).includes(key);
   }
-  return constraints.gameDow != null && d.getDay() === constraints.gameDow
-    && constraints.skipGameWeekStart !== weekStart.getTime();
+  const dows = Array.isArray(constraints.gameDows) ? constraints.gameDows : constraints.gameDow != null ? [constraints.gameDow] : [];
+  return dows.includes(d.getDay()) && constraints.skipGameWeekStart !== weekStart.getTime();
 }
 
 export function buildPlan(allSessions, fromDate, nDays, constraints = {}) {
@@ -800,7 +776,7 @@ export const ACHIEVEMENTS = [
   { id: "game1",    emoji: "🏀", name: "Baller",          desc: "Play a game",                 goal: 1,   val: s => s.byType.game },
   { id: "game10",   emoji: "🔟", name: "Run It Back",     desc: "10 games played",             goal: 10,  val: s => s.byType.game },
   { id: "walk20",   emoji: "🚶", name: "Active Recovery", desc: "20 recovery walks",           goal: 20,  val: s => s.byType.walk },
-  { id: "cross10",  emoji: "💦", name: "Class Act",       desc: "10 Sweat440 classes",         goal: 10,  val: s => s.byType.cross_training },
+  { id: "cross10",  emoji: "💦", name: "Class Act",       desc: "10 classes logged",         goal: 10,  val: s => s.byType.cross_training },
   { id: "eng85",    emoji: "🚗", name: "Tuned Up",        desc: "Engine score 85",             goal: 85,  val: s => s.enginePeak },
   { id: "eng95",    emoji: "🏎️", name: "New Redline",     desc: "Reach Engine 95", goal: 95, val: s => s.enginePeak },
   { id: "eng100",   emoji: "💯", name: "Century Motor",   desc: "Engine score 100",            goal: 100, val: s => s.enginePeak },
@@ -1216,23 +1192,6 @@ export function daysAgo(iso) {
 
 export const fmtNum = (n) => n >= 10000 ? Math.round(n/1000) + "k" : n >= 1000 ? (n/1000).toFixed(1) + "k" : n.toLocaleString();
 
-export function getLastPerformance(history, exerciseName) {
-  for (const h of history) {
-    const ex = (h.exercises || []).find(e => e.name === exerciseName);
-    if (ex && ex.weight > 0) {
-      const logged = h.logged_at ? new Date(h.logged_at) : null;
-      const daysAgo = logged ? Math.max(0, Math.floor((Date.now() - logged.getTime()) / 86400000)) : null;
-      return {
-        weight: ex.weight,
-        reps: ex.reps,        // can be a number or "10,8,6" string
-        sets: ex.sets,
-        daysAgo,
-      };
-    }
-  }
-  return null;
-}
-
 export const PROGRESS_STEP = 5;
 
 export const nextTarget = (w) => (parseFloat(w) || 0) + PROGRESS_STEP;
@@ -1314,7 +1273,7 @@ export const ENGINE_TAU = 42;
 
 export function engineLoadOf(s) {
   if (s.type === "walk") return (s.duration || 0) * (s.pace === "brisk" ? 1 : 0.5) * (s.rpe || 3);
-  // Sweat440 runs 40s-on / 20s-off intervals all class, so even strength-focus
+  // Classes (past Sweat440 sessions) ran 40s-on / 20s-off intervals, so even strength-focus
   // days keep the heart working: cardio classes earn full aerobic credit,
   // strength classes 60% (the rest of that effort feeds the muscles).
   if (s.type === "cross_training") return (s.duration || 0) * (s.rpe || 8) * (s.focus === "cardio" ? 1 : 0.6);
