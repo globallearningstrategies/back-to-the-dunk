@@ -546,7 +546,7 @@ export function AnatomicalHeart({ growth, beatDur, size = 150 }) {
 
 export function HeartSim({ cardioSessions, workouts }) {
   const all = normalizeAll(cardioSessions, workouts);
-  // Aerobic minutes: hard cardio and brisk walks at full value, easy walks at half, and Sweat440
+  // Aerobic minutes: hard cardio and brisk walks at full value, easy walks at half, and class
   // strength classes at 60% — the 40s-on/20s-off format keeps the heart working.
   const aerobicMins = (s) => {
     if (s.type === "tabata" || s.type === "long_interval" || s.type === "game") return s.duration || 0;
@@ -579,7 +579,7 @@ export function HeartSim({ cardioSessions, workouts }) {
   // The receipt: where this block's aerobic minutes actually came from.
   const RECEIPT_LABELS = {
     long_interval: { emoji: "⚡", label: "Long intervals / fast breaks" },
-    cross_training: { emoji: "💦", label: "Sweat440 classes (strength days at 60%)" },
+    cross_training: { emoji: "💦", label: "Classes (strength days at 60%)" },
     game: { emoji: "🏀", label: "Basketball games" },
     tabata: { emoji: "🔥", label: "Tabatas" },
     brisk_walk: { emoji: "🚶", label: "Brisk walks (talk-test pace, full credit)" },
@@ -721,7 +721,7 @@ export function HeartSim({ cardioSessions, workouts }) {
             {Object.keys(receipt).length === 0 && <div style={{ fontSize: 14, color: C.dim }}>Nothing yet this block — the next hard cardio session starts the clock.</div>}
           </div>
           <p style={{ fontSize: 13.5, color: C.cream, margin: "10px 0 0", lineHeight: 1.6 }} className="h-serif">
-            Only work that pushes your heart counts: Tabatas, long intervals and fast-break drills, basketball games, and cardio-focused Sweat440 classes at full value — easy walks at half value. Lifts and strength classes build muscle, so they feed the body card instead.
+            Only work that pushes your heart counts: Tabatas, long intervals and fast-break drills, basketball games, and cardio-focused classes at full value — easy walks at half value. Lifts and strength classes build muscle, so they feed the body card instead.
           </p>
 
           <div style={{ fontSize: 11.5, color: C.dim, fontFamily: FONT_MONO, letterSpacing: "0.08em", marginTop: 16, fontWeight: 700 }}>THE COMPARISON</div>
@@ -979,7 +979,7 @@ export function StatsTab({ history, weightLog, cardioSessions, legsLog = {} }) {
       </div>
       <div className="ease-up-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 10, marginBottom: 12 }}>
         <StatCard kicker="GYM" value={gymSessions.length} color={C.amber} sub="lift sessions" />
-        <StatCard kicker="S440" value={crossSessions.length} color={C.pink} sub="classes" />
+        <StatCard kicker="CLASS" value={crossSessions.length} color={C.pink} sub="classes" />
         <StatCard kicker="WALKS" value={treadmillSessions.length} color={C.plum} sub="treadmill" />
       </div>
 

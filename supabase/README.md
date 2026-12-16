@@ -34,6 +34,10 @@ Before a future backend redeployment, review scheduler authorization and ownersh
 
 `migrations/20261123011532_add_more_game_stats_to_cardio_sessions.sql` (applied 2026-11-23) adds optional `assists`, `steals` and `threes_made` to `cardio_sessions` with 0–200 checks.
 
+## Backup before the lifting plan (2026-12-16)
+
+Schema `backup_20261216` holds read-only copies of `workouts`, `weight_log`, `cardio_sessions`, `user_state` and `reminder_settings` taken before the A/B lifting upgrade (row counts verified equal to live). No grants to `anon`/`authenticated`. A JSON copy was also given to the owner. `game-reminder` was redeployed (v2) for Tuesday + Thursday game nights.
+
 ## Remaining advisor notices
 
 `pg_net` reports `extrelocatable = false`; it cannot be moved using `ALTER EXTENSION ... SET SCHEMA`. Reinstalling it can disrupt cron/reminders, so it was preserved. Address this with a dependency-aware backup and maintenance window.

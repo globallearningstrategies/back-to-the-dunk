@@ -5,7 +5,7 @@ import { addDays, engineModel, isBriskWalk, startOfWeek } from './model';
    - Zone 2 = steady effort you can talk through but couldn't sing through
      (logged as zone 2 / brisk walks). It builds the aerobic base.
    - 80/20 is about TIME: about 80% of conditioning minutes easy (zone 2 and
-     below), about 20% hard (games, sprints, intervals, Tabata, Sweat440).
+     below), about 20% hard (games, sprints, intervals, Tabata, classes).
    The Engine score itself stays minutes × effort; this module splits it into
    its aerobic-base and top-end parts and tracks the weekly balance. */
 export const ZONE2_GOAL_DEFAULT = 150;     // minutes per week
@@ -65,12 +65,12 @@ export function BaseSplit({ split }) {
   </div>;
 }
 
-export function ZoneTwoCard({ all, preferences, age, onLog, compact = false }) {
+export function ZoneTwoCard({ all, preferences, age, onLog, compact = false, now = new Date() }) {
   const goal = zone2GoalOf(preferences);
-  const b = weekBalance(all);
+  const b = weekBalance(all, startOfWeek(now), now);
   const v = balanceVerdict(b);
   const hr = zone2HeartRate(age);
-  const history = compact ? [] : weeklyHistory(all);
+  const history = compact ? [] : weeklyHistory(all, 6, now);
   const left = Math.max(0, goal - b.zone2);
   return <section className="engine-card" aria-label="Zone 2 this week">
     <div className="engine-row"><span className="engine-label">Aerobic base · this week</span>{onLog && <button className="engine-link" onClick={onLog}>Log zone 2</button>}</div>

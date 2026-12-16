@@ -18,7 +18,7 @@ export function dayBeforeKind(all, game) {
   const prev = addDays(new Date(gameDay), -1).getTime();
   const sessions = all.filter(s => startOfDay(s.date).getTime() === prev && String(s.id) !== String(game.id));
   const hard = sessions.find(s => isHardType(s.type));
-  if (hard) return { kind: 'hard', label: hard.type === 'cross_training' ? 'Sweat440' : sessionLabel(hard) };
+  if (hard) return { kind: 'hard', label: hard.type === 'cross_training' ? 'Class' : sessionLabel(hard) };
   if (sessions.some(isBriskWalk)) return { kind: 'light', label: 'Zone 2 walk' };
   if (sessions.some(s => s.type === 'walk')) return { kind: 'light', label: 'Easy walk' };
   return { kind: 'light', label: 'Rest' };
@@ -112,7 +112,7 @@ export function GameInsights({ cardioSessions, all, ratings, onEditGame, seasonN
         <div className="engine-mini"><span className="engine-label">After a light day</span><strong>{fmt1(light.points)} pts</strong><div className="engine-muted">{fmt1(light.rebounds)} reb · {light.statGames} games</div>{light.strongShare != null && <div className="engine-muted">Felt strong {Math.round(light.strongShare * 100)}%</div>}</div>
         <div className="engine-mini"><span className="engine-label">After a hard day</span><strong>{fmt1(hard.points)} pts</strong><div className="engine-muted">{fmt1(hard.rebounds)} reb · {hard.statGames} games</div>{hard.strongShare != null && <div className="engine-muted">Felt strong {Math.round(hard.strongShare * 100)}%</div>}</div>
       </div>
-      <p className="engine-muted">Light day = rest or a walk. Hard day = a game, Sweat440, sprints, Tabata or a lift.</p>
+      <p className="engine-muted">Light day = rest or a walk. Hard day = a game, sprints, Tabata, a class or a lift.</p>
     </> : <p className="engine-muted">{`Log points in at least ${MIN_GAMES_PER_GROUP} games after a hard day and ${MIN_GAMES_PER_GROUP} after a light day to compare. So far: ${hard.statGames} after hard, ${light.statGames} after light.`}</p>}
 
     <h3 style={{ marginTop: 18 }}>Sleep and legs</h3>

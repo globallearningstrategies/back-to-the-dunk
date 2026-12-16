@@ -4,9 +4,8 @@
 // 22:00), at most once per ET day, only on a game night, and only if no game
 // has been logged today. Tapping the notification opens /?log=game, which
 // opens the game logger directly.
-// Game nights follow the app: the weekly planner's selection for this week if
-// there is one, otherwise the recurring game night from the schedule
-// (default Thursday). Like the engine reminder, this is single-owner: it uses
+// Game nights are Tuesday and Thursday (the app's fixed week). Like the engine
+// reminder, this is single-owner: it uses
 // reminder_settings.user_id (or the first subscription's user).
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -24,15 +23,14 @@ const mondayOf = (day: string) => {
   return d.toISOString().slice(0, 10);
 };
 
+// Game nights follow the app's fixed week: basketball Tuesday and Thursday
+// (schedule:gameDows can override), unless this week is marked as skipped.
 export function isGameNight(today: string, state: Record<string, unknown>) {
-  const plan = state["weeklyGamePlan"] as { weekId?: string; gameDays?: string[] } | undefined;
   const week = mondayOf(today);
-  if (plan?.weekId === week && Array.isArray(plan.gameDays)) return plan.gameDays.includes(today);
-  if (state["schedule:gameNight"] === false) return false;
-  const dow = Number(state["schedule:gameDow"] ?? 4);
+  const dows = Array.isArray(state["schedule:gameDows"]) ? (state["schedule:gameDows"] as number[]) : [2, 4];
   const skip = state["schedule:skipGameWeek"];
   if (skip != null && etDate(new Date(Number(skip))) === week) return false;
-  return new Date(today + "T12:00:00Z").getUTCDay() === dow;
+  return dows.includes(new Date(today + "T12:00:00Z").getUTCDay());
 }
 
 Deno.serve(async (_req: Request) => {
@@ -53,7 +51,7 @@ Deno.serve(async (_req: Request) => {
     if (!userId) return json({ sent: 0, note: "no owner" });
 
     const { data: rows, error: stErr } = await supabase.from("user_state").select("key, value").eq("user_id", userId)
-      .in("key", ["weeklyGamePlan", "schedule:gameNight", "schedule:gameDow", "schedule:skipGameWeek"]);
+      .in("key", ["schedule:gameDows", "schedule:skipGameWeek"]);
     if (stErr) return json({ error: stErr.message }, 500);
     const state = Object.fromEntries((rows || []).map((r: { key: string; value: unknown }) => [r.key, r.value]));
     if (!isGameNight(today, state)) return json({ sent: 0, note: "not a game night" });
