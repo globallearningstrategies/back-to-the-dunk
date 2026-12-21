@@ -245,21 +245,42 @@
 .xa { display: block; width: 100%; height: auto; overflow: visible; }
 .xa-big { max-width: 420px; max-height: 210px; margin: 4px auto 0; }
 .xa-thumb { width: 84px; flex: none; }
-.xa-floor { stroke: var(--line); stroke-width: 2; }
-.xa-gear, .xa-rail { stroke: var(--secondary); stroke-width: 3; stroke-linecap: round; opacity: .55; }
-.xa-rail { stroke-width: 4; opacity: .4; }
-.xa-thick { stroke: var(--secondary); stroke-width: 7; stroke-linecap: round; opacity: .55; }
-.xa-gear-fill { fill: var(--secondary); opacity: .45; }
-.xa-fig line { stroke: var(--text); stroke-width: 6; stroke-linecap: round; }
-.xa-fig .xa-far line { opacity: .45; }
-.xa-head { fill: var(--text); }
-.xa-ghost { opacity: .16; }
-.xa-load { fill: var(--action); }
-.xa-hole { fill: var(--surface); }
-.xa-pad { fill: color-mix(in srgb, var(--action) 55%, var(--secondary)); }
-.xa-cable { stroke: var(--secondary); stroke-width: 1.6; stroke-dasharray: 3 3; }
-.xa-bar { stroke: var(--action); stroke-width: 4; stroke-linecap: round; }
-.xa-padline { stroke: color-mix(in srgb, var(--action) 55%, var(--secondary)); stroke-width: 7; stroke-linecap: round; }
+.xa { --skin: #c98b63; --skin-2: #a96f4c; --hair: #2a201b; --shirt: var(--action); --shorts: #283142; --shoe: #f3f4f6;
+  --ol: #10151c; --steel: #9aa4ae; --steel-hi: #e3e7ec; --iron: #2f343b; --iron-hi: #4a515b; --cushion: #3d4656; --cushion-hi: #5d6a80; }
+.xa-big { background: linear-gradient(180deg, color-mix(in srgb, var(--text) 3%, transparent), color-mix(in srgb, var(--text) 8%, transparent)); border-radius: 14px; }
+.xa-floor { fill: color-mix(in srgb, var(--text) 14%, transparent); }
+.xa-floor-top { stroke: color-mix(in srgb, var(--text) 22%, transparent); stroke-width: 1; }
+.xa-shadow { fill: #000; opacity: .18; }
+.xa-ol > * { fill: var(--ol); stroke: var(--ol); stroke-width: 2.2; stroke-linejoin: round; }
+.xa-skin > * { fill: var(--skin); }
+.xa-ear > * { fill: var(--skin-2); }
+.xa-hair > * { fill: var(--hair); }
+.xa-eye > * { fill: var(--ol); }
+.xa-shirt > * { fill: var(--shirt); }
+.xa-shorts > * { fill: var(--shorts); }
+.xa-sock > * { fill: #fff; }
+.xa-shoe > * { fill: var(--shoe); }
+.xa-far { filter: brightness(.7); }
+.xa-ghost { opacity: .13; }
+.xa-ghost-fill > * { fill: var(--text); }
+.xa-tube-ol { stroke: var(--ol); stroke-linecap: round; }
+.xa-steel { stroke: var(--steel); stroke-linecap: round; }
+.xa-steel-hi { stroke: var(--steel-hi); stroke-linecap: round; opacity: .8; }
+.xa-padfill { stroke: var(--cushion); stroke-linecap: round; }
+.xa-padfill-hi { stroke: var(--cushion-hi); stroke-linecap: round; }
+.xa-cushion { fill: var(--cushion); stroke: var(--ol); stroke-width: 1.2; }
+.xa-cushion-hi { stroke: var(--cushion-hi); stroke-width: 1.2; stroke-linecap: round; }
+.xa-cushion-dot { fill: var(--cushion-hi); opacity: .6; }
+.xa-plate { fill: var(--iron); stroke: var(--ol); stroke-width: 1.2; }
+.xa-plate-rim { fill: none; stroke: var(--iron-hi); stroke-width: 1.4; }
+.xa-plate-in { fill: var(--iron-hi); opacity: .55; }
+.xa-hub { fill: var(--steel); stroke: var(--ol); stroke-width: .8; }
+.xa-iron { fill: var(--iron); stroke: var(--ol); stroke-width: .8; }
+.xa-iron-hi { stroke: var(--iron-hi); stroke-width: .8; }
+.xa-frame { fill: color-mix(in srgb, var(--steel) 35%, transparent); stroke: var(--ol); stroke-width: 1; }
+.xa-pin { fill: var(--action); }
+.xa-cable { stroke: var(--ol); stroke-width: 1.1; opacity: .8; }
+.xa-pulley { fill: var(--steel); stroke: var(--ol); stroke-width: 1.2; }
 
 /* Coach mode */
 .coach { border-radius: 18px; padding: 14px 16px; margin: 10px 0 12px; background: color-mix(in srgb, var(--action) 12%, var(--surface)); border: 2px solid var(--action); }

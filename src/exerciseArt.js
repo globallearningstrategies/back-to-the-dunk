@@ -34,7 +34,7 @@ export function solve(p) {
   const head = add(sh, dir(torso + (p.tilt || 0), LEN.head));
   const leg = (ank, s, foot) => { const [kn, an] = ik(hip, ank, LEN.thigh, LEN.shin, s); return { kn, an, toe: add(an, dir(foot ?? 0, LEN.foot)) }; };
   const arm = (hand, el, s) => el ? { el, ha: hand } : (() => { const [e, h] = ik(sh, hand, LEN.ua, LEN.fa, s); return { el: e, ha: h }; })();
-  const j = { hip, sh, head, torso, ...leg(p.ank, p.knee ?? -1, p.foot) };
+  const j = { hip, sh, head, torso, flip: p.flip, front: p.front, ...leg(p.ank, p.knee ?? -1, p.foot) };
   const a1 = arm(p.hand, p.el, p.elbow ?? 1); j.el = a1.el; j.ha = a1.ha;
   if (p.ank2) { const l2 = leg(p.ank2, p.knee2 ?? -1, p.foot2); j.kn2 = l2.kn; j.an2 = l2.an; j.toe2 = l2.toe; }
   if (p.hand2) { const a2 = arm(p.hand2, p.el2, p.elbow2 ?? 1); j.el2 = a2.el; j.ha2 = a2.ha; }
@@ -98,8 +98,8 @@ export const DRAWINGS = {
   goodmorning: { find: 'A squat rack and a light barbell on your back.',
     A: squatTop, B: { hip: [86, 72], torso: -12, ank: [104, 131.5], hand: [118, 68], elbow: -1 }, gear: [floor], load: [plate('sh', [-4, -3], 10)] },
   legcurl: { find: 'The leg curl machine: a padded bench (lying or seated) with a roller pad behind your ankles.',
-    A: { hip: [100, 90], torso: 180, ank: [158, 92], foot: 90, hand: [46, 100], el: [56, 96] },
-    B: { hip: [100, 90], torso: 180, ank: [126, 60], foot: 0, knee: 1, hand: [46, 100], el: [56, 96] },
+    A: { hip: [100, 90], torso: 180, flip: true, ank: [158, 92], foot: 90, hand: [46, 100], el: [56, 96] },
+    B: { hip: [100, 90], torso: 180, flip: true, ank: [126, 60], foot: 0, knee: 1, hand: [46, 100], el: [56, 96] },
     gear: [floor, ...benchFlat(48, 140, 96)], load: [pad('an', [3, -4], 6), plate('an', [18, 8], 7)] },
   legext: { find: 'The leg extension: a seat with a roller pad in front of your shins.',
     A: { hip: [90, 98], torso: -96, ank: [112, 130], foot: 60, hand: [96, 104], el: [90, 104] },
@@ -151,7 +151,7 @@ export const DRAWINGS = {
     gear: [floor, ...benchFlat(96, 146, 101)], load: [db('ha')] },
   cablerow: { find: 'The seated cable row: a low bench, foot plates and a cable handle at the far end.',
     A: { hip: [72, 112], torso: -76, ank: [122, 118], foot: -80, hand: [118, 92] }, B: { hip: [72, 112], torso: -84, ank: [122, 118], foot: -80, hand: [94, 94], el: [68, 92] },
-    gear: [floor, { t: 'rect', x: 40, y: 115, w: 70, h: 6, r: 3 }, { t: 'line', a: [128, 104], b: [128, 132], cls: 'xa-thick' }, { t: 'line', a: [190, 60], b: [190, 132] }], load: [cable([188, 94])] },
+    gear: [floor, { t: 'rect', x: 40, y: 115, w: 70, h: 6, r: 3 }, { t: 'line', a: [128, 104], b: [128, 132], cls: 'xa-thick' }, { t: 'stack', x: 172, y: 92, w: 14, h: 40 }, { t: 'line', a: [190, 60], b: [190, 132] }], load: [cable([188, 94])] },
   bbrow: { find: 'A barbell on the floor or in a rack at knee height.',
     A: { hip: [86, 72], torso: -40, ank: [104, 131.5], hand: [118, 100] }, B: { hip: [86, 72], torso: -40, ank: [104, 131.5], hand: [106, 80], el: [90, 62] }, gear: [floor], load: [plate('ha')] },
   pullup: { find: 'A pull-up bar (often on top of the cable tower or the rack).',
@@ -159,53 +159,178 @@ export const DRAWINGS = {
     gear: [floor, { t: 'line', a: [70, -8], b: [140, -8], cls: 'xa-thick' }, { t: 'line', a: [136, -8], b: [136, 132] }] },
   lat: { find: 'The lat pulldown: a seat with knee pads and a long bar hanging from a cable above.',
     A: { hip: [96, 104], torso: -94, ank: [126, 131.5], hand: [100, 4] }, B: { hip: [96, 104], torso: -100, ank: [126, 131.5], hand: [104, 56], el: [86, 72] },
-    gear: [floor, { t: 'rect', x: 76, y: 107, w: 36, h: 7, r: 3 }, { t: 'line', a: [92, 114], b: [92, 132] }, pad('xy', [122, 94], 6), { t: 'line', a: [150, -22], b: [150, 132] }], load: [cable([104, -22]), { t: 'seg', at: 'ha', a: [-18, 0], b: [18, 0] }] },
+    gear: [floor, { t: 'rect', x: 76, y: 107, w: 36, h: 7, r: 3 }, { t: 'line', a: [92, 114], b: [92, 132] }, pad('xy', [122, 94], 6), { t: 'line', a: [150, -22], b: [150, 132] }, { t: 'stack', x: 153, y: 92, w: 14, h: 40 }], load: [cable([104, -22]), { t: 'seg', at: 'ha', a: [-18, 0], b: [18, 0] }] },
   apu: { find: 'The assisted pull-up machine: you kneel on a pad that pushes you up. More weight on the stack = more help.',
     A: { hip: [100, 72], torso: -90, ank: [78, 100], knee: 1, hand: [104, -4] }, B: { hip: [100, 46], torso: -90, ank: [78, 74], knee: 1, hand: [104, -4], el: [84, 14] },
-    gear: [floor, { t: 'line', a: [70, -6], b: [140, -6], cls: 'xa-thick' }, { t: 'line', a: [140, -6], b: [140, 132] }], load: [pad('kn', [0, 5], 7)] },
+    gear: [floor, { t: 'line', a: [70, -6], b: [140, -6], cls: 'xa-thick' }, { t: 'line', a: [140, -6], b: [140, 132] }, { t: 'stack', x: 143, y: 92, w: 14, h: 40 }], load: [pad('kn', [0, 5], 7)] },
   pushdown: { find: 'A cable tower with the pulley set high and a short bar or rope attached.',
-    A: { ...STAND, hand: [116, 42], el: [104, 58] }, B: { ...STAND, hand: [106, 80], el: [104, 58] }, gear: [floor, { t: 'line', a: [128, -22], b: [128, 132] }], load: [cable([124, -18])] },
+    A: { ...STAND, hand: [116, 42], el: [104, 58] }, B: { ...STAND, hand: [106, 80], el: [104, 58] }, gear: [floor, { t: 'line', a: [128, -22], b: [128, 132] }, { t: 'stack', x: 131, y: 92, w: 14, h: 40 }], load: [cable([124, -18])] },
   ohext: { find: 'A cable tower with a rope. Face away from the machine, rope behind your head.',
-    A: { ...STAND, torso: -80, hand: [88, 24], el: [106, 8] }, B: { ...STAND, torso: -80, hand: [118, -6], el: [106, 8] }, gear: [floor, { t: 'line', a: [52, -22], b: [52, 132] }], load: [cable([56, 40])] },
+    A: { ...STAND, torso: -80, hand: [88, 24], el: [106, 8] }, B: { ...STAND, torso: -80, hand: [118, -6], el: [106, 8] }, gear: [floor, { t: 'stack', x: 35, y: 92, w: 14, h: 40 }, { t: 'line', a: [52, -22], b: [52, 132] }], load: [cable([56, 40])] },
   curl: { find: 'A pair of dumbbells. Stand tall, elbows by your sides.', A: { ...STAND, hand: [106, 78], el: [102, 58] }, B: { ...STAND, hand: [114, 42], el: [102, 58] }, gear: [floor], load: [db('ha')] },
   hammer: { find: 'A pair of dumbbells, thumbs pointing up.', A: { ...STAND, hand: [106, 78], el: [102, 58] }, B: { ...STAND, hand: [114, 42], el: [102, 58] }, gear: [floor], load: [db('ha')] },
   fly: { find: 'Two cable towers with the pulleys at shoulder height or higher.',
-    A: { ...STAND, hand: [70, 36], el: [84, 40] }, B: { ...STAND, hand: [132, 52], el: [118, 46] }, gear: [floor, { t: 'line', a: [20, -22], b: [20, 132] }], load: [cable([24, 20])] },
+    A: { ...STAND, hand: [70, 36], el: [84, 40] }, B: { ...STAND, hand: [132, 52], el: [118, 46] }, gear: [floor, { t: 'stack', x: 23, y: 92, w: 14, h: 40 }, { t: 'line', a: [20, -22], b: [20, 132] }], load: [cable([24, 20])] },
   lateral: { find: 'A pair of light dumbbells. (Drawing is from the front.)',
-    A: { hip: [100, 73], torso: -90, ank: [92, 131.5], ank2: [108, 131.5], hand: [116, 76], el: [112, 56], hand2: [84, 76], el2: [88, 56] },
-    B: { hip: [100, 73], torso: -90, ank: [92, 131.5], ank2: [108, 131.5], hand: [140, 38], el: [122, 37], hand2: [60, 38], el2: [78, 37] },
+    A: { front: true, hip: [100, 73], torso: -90, ank: [92, 131.5], ank2: [108, 131.5], hand: [116, 76], el: [112, 56], hand2: [84, 76], el2: [88, 56] },
+    B: { front: true, hip: [100, 73], torso: -90, ank: [92, 131.5], ank2: [108, 131.5], hand: [140, 38], el: [122, 37], hand2: [60, 38], el2: [78, 37] },
     gear: [floor], load: [db('ha'), db('ha2')] },
   facepull: { find: 'A cable tower with a rope, the pulley set at face height or a bit higher.',
-    A: { ...STAND, hand: [140, 34] }, B: { ...STAND, hand: [108, 26], el: [92, 32] }, gear: [floor, { t: 'line', a: [188, -22], b: [188, 132] }], load: [cable([184, 28])] },
+    A: { ...STAND, hand: [140, 34] }, B: { ...STAND, hand: [108, 26], el: [92, 32] }, gear: [floor, { t: 'stack', x: 171, y: 92, w: 14, h: 40 }, { t: 'line', a: [188, -22], b: [188, 132] }], load: [cable([184, 28])] },
 };
 
 /* ---------- Rendering ---------- */
+/* The figure is built from simple shapes (circles + tapered quads) per body
+   part. Each part is drawn twice: first every shape in the outline colour
+   with a stroke, then the fills on top — so overlapping shapes read as one
+   smooth silhouette (muscles, clothes) with a clean outline. */
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1]];
+const mul = (v, k) => [v[0] * k, v[1] * k];
+const unit = v => { const l = Math.hypot(v[0], v[1]) || 1; return [v[0] / l, v[1] / l]; };
+const at = (a, b, t) => lerpP(a, b, t);
+
+// Tapered limb through points [[p, radius], …].
+function chain(pts) {
+  const out = [];
+  pts.forEach(([p, r], i) => {
+    out.push({ c: p, r });
+    if (i) {
+      const [q, s] = pts[i - 1];
+      const n = unit([q[1] - p[1], p[0] - q[0]]);
+      out.push({ poly: [add(q, mul(n, s)), add(p, mul(n, r)), add(p, mul(n, -r)), add(q, mul(n, -s))] });
+    }
+  });
+  return out;
+}
+const wAt = (T, W, t) => { for (let i = 1; i < T.length; i++) if (t <= T[i]) return lerp(W[i - 1], W[i], (t - T[i - 1]) / (T[i] - T[i - 1])); return W[W.length - 1]; };
+
+function torsoShape(j, n, lo, hi) {
+  const u = sub(j.sh, j.hip);
+  const T = [0, 0.28, 0.55, 0.8, 1];
+  const F = j.front ? [9.5, 8.5, 8.6, 10.5, 6.5] : [6.4, 6, 6.8, 8.8, 6.4];
+  const B = j.front ? F : [8.6, 7, 6, 7, 6.4];
+  const ts = [];
+  for (let t = lo; t < hi; t += 0.07) ts.push(t);
+  ts.push(hi);
+  const c = t => add(j.hip, mul(u, t));
+  const front = ts.map(t => add(c(t), mul(n, wAt(T, F, t))));
+  const back = ts.map(t => add(c(t), mul(n, -wAt(T, B, t)))).reverse();
+  const end = t => { const f = wAt(T, F, t), b = wAt(T, B, t); return { c: add(c(t), mul(n, (f - b) / 2)), r: (f + b) / 2 }; };
+  const prims = [{ poly: [...front, ...back] }];
+  if (lo === 0) prims.push(end(0));
+  if (hi === 1) prims.push(end(1));
+  return prims;
+}
+
+function bodyParts(j) {
+  const u = unit(sub(j.sh, j.hip));
+  const n = j.flip ? [u[1], -u[0]] : [-u[1], u[0]];
+  const a = unit(sub(j.head, j.sh));
+  const hn = j.flip ? [a[1], -a[0]] : [-a[1], a[0]];
+  const parts = [];
+  const leg = (hip, kn, an, toe, far) => {
+    const f = unit(sub(toe, an));
+    const skin = chain([[hip, 7.4], [at(hip, kn, 0.45), 7], [kn, 4.9], [at(kn, an, 0.3), 5.5], [an, 3.2]]);
+    const shorts = chain([[hip, 8.1], [at(hip, kn, 0.55), 7.4]]);
+    const shoe = chain([[add(an, mul(f, -2.6)), 3.7], [toe, 2.7]]);
+    parts.push({ far, out: [...skin, ...shorts, ...shoe], layers: [[skin, 'xa-skin'], [shorts, 'xa-shorts'], [[{ c: an, r: 3.5 }], 'xa-sock'], [shoe, 'xa-shoe']] });
+  };
+  const arm = (s, el, ha, far) => {
+    const skin = [...chain([[s, 5.4], [el, 3.9], [at(el, ha, 0.3), 4.2], [ha, 2.8]]), { c: ha, r: 3.3 }];
+    const sleeve = chain([[s, 6.3], [at(s, el, 0.42), 5.7]]);
+    parts.push({ far, out: [...skin, ...sleeve], layers: [[skin, 'xa-skin'], [sleeve, 'xa-shirt']] });
+  };
+  const side = k => j.front ? mul(n, k) : [0, 0];
+  const hipR = add(j.hip, side(5)), hipL = add(j.hip, side(-5));
+  const shR = add(add(j.sh, side(10.5)), mul(u, -2)), shL = add(add(j.sh, side(-10.5)), mul(u, -2));
+  const far = !j.front;
+  if (j.el2) arm(j.front ? shL : j.sh, j.el2, j.ha2, far);
+  if (j.kn2) leg(j.front ? hipR : j.hip, j.kn2, j.an2, j.toe2, far);
+  // neck + head
+  const H = j.head;
+  const neck = chain([[j.sh, 3.8], [H, 3.6]]);
+  const hair = j.front ? [{ c: add(H, mul(a, 1.3)), r: 7.6 }] : [{ c: add(add(H, mul(hn, -1.5)), mul(a, 0.9)), r: 7.8 }];
+  const face = j.front ? [{ c: add(H, mul(a, -0.5)), r: 7.1 }] : [{ c: add(H, mul(hn, 0.7)), r: 7.1 }, { c: add(add(H, mul(hn, 7.1)), mul(a, -0.4)), r: 1.7 }];
+  const ears = j.front ? [{ c: add(H, mul(hn, 7)), r: 1.9 }, { c: add(H, mul(hn, -7)), r: 1.9 }] : [{ c: add(H, mul(hn, -0.9)), r: 1.9 }];
+  const eyes = j.front ? [-1, 1].map(k => ({ c: add(add(H, mul(hn, 2.6 * k)), mul(a, 0.2)), r: 0.9 })) : [{ c: add(add(H, mul(hn, 4.4)), mul(a, 0.9)), r: 0.95 }];
+  parts.push({ out: [...neck, ...hair, ...face, ...ears], layers: [[neck, 'xa-skin'], [hair, 'xa-hair'], [face, 'xa-skin'], [ears, 'xa-ear'], [eyes, 'xa-eye']] });
+  // torso: shirt, with shorts over the hips
+  parts.push({ out: torsoShape(j, n, 0, 1), layers: [[torsoShape(j, n, 0, 1), 'xa-shirt'], [torsoShape(j, n, 0, 0.3), 'xa-shorts']] });
+  leg(j.front ? hipL : j.hip, j.kn, j.an, j.toe, false);
+  arm(j.front ? shR : j.sh, j.el, j.ha, false);
+  return parts;
+}
+
+const Prim = ({ p }) => p.c ? <circle cx={p.c[0]} cy={p.c[1]} r={p.r}/> : <polygon points={p.poly.map(q => `${q[0].toFixed(1)},${q[1].toFixed(1)}`).join(' ')}/>;
+const Prims = ({ list, cls }) => <g className={cls}>{list.map((p, i) => <Prim key={i} p={p}/>)}</g>;
+
 function Figure({ j, ghost }) {
-  const cls = ghost ? 'xa-fig xa-ghost' : 'xa-fig';
-  const L = (a, b, k) => <line key={k} x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]}/>;
-  return <g className={cls}>
-    {j.kn2 && <g className="xa-far">{L(j.hip, j.kn2, 'l1')}{L(j.kn2, j.an2, 'l2')}{L(j.an2, j.toe2, 'l3')}</g>}
-    {j.el2 && <g className="xa-far">{L(j.sh, j.el2, 'a1')}{L(j.el2, j.ha2, 'a2')}</g>}
-    {L(j.hip, j.sh, 't')}
-    {L(j.hip, j.kn, 'k')}{L(j.kn, j.an, 's')}{L(j.an, j.toe, 'f')}
-    {L(j.sh, j.el, 'u')}{L(j.el, j.ha, 'r')}
-    <circle cx={j.head[0]} cy={j.head[1]} r="8" className="xa-head"/>
+  const parts = bodyParts(j);
+  if (ghost) return <g className="xa-ghost">{parts.map((pt, i) => <Prims key={i} list={pt.out} cls="xa-ghost-fill"/>)}</g>;
+  return <g className="xa-fig">{parts.map((pt, i) => <g key={i} className={pt.far ? 'xa-far' : undefined}>
+    <Prims list={pt.out} cls="xa-ol"/>
+    {pt.layers.map(([list, cls], k) => <Prims key={k} list={list} cls={cls}/>)}
+  </g>)}</g>;
+}
+
+const Tube = ({ a, b, w = 3.2, cls = 'xa-steel' }) => <g>
+  <line x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} className="xa-tube-ol" strokeWidth={w + 1.6}/>
+  <line x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} className={cls} strokeWidth={w}/>
+  <line x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} className={`${cls}-hi`} strokeWidth={Math.max(0.8, w / 3.5)}/>
+</g>;
+
+function Plate({ p, r }) {
+  return <g>
+    <circle cx={p[0]} cy={p[1]} r={r} className="xa-plate"/>
+    <circle cx={p[0]} cy={p[1]} r={r - 2.3} className="xa-plate-rim"/>
+    <circle cx={p[0]} cy={p[1]} r={r * 0.48} className="xa-plate-in"/>
+    <circle cx={p[0]} cy={p[1]} r="2.6" className="xa-hub"/>
+  </g>;
+}
+
+function Dumbbell({ p }) {
+  return <g>
+    <Tube a={[p[0] - 7, p[1]]} b={[p[0] + 7, p[1]]} w={2.4}/>
+    {[-1, 1].map(s => <g key={s}>
+      <rect x={p[0] + s * 8.5 - 3.5} y={p[1] - 7} width="7" height="14" rx="1.8" className="xa-iron"/>
+      <line x1={p[0] + s * 8.5 - 3.5} y1={p[1] - 2.5} x2={p[0] + s * 8.5 + 3.5} y2={p[1] - 2.5} className="xa-iron-hi"/>
+      <line x1={p[0] + s * 8.5 - 3.5} y1={p[1] + 2.5} x2={p[0] + s * 8.5 + 3.5} y2={p[1] + 2.5} className="xa-iron-hi"/>
+    </g>)}
+  </g>;
+}
+
+function Stack({ x, y, w, h }) {
+  const rows = Math.floor((h - 4) / 4.2);
+  return <g>
+    <rect x={x} y={y} width={w} height={h} rx="2" className="xa-frame"/>
+    {Array.from({ length: rows }, (_, i) => <rect key={i} x={x + 2} y={y + 2 + i * 4.2} width={w - 4} height="3.4" rx="0.8" className="xa-iron"/>)}
+    <circle cx={x + w / 2} cy={y + 2 + 3 * 4.2 + 1.7} r="1.5" className="xa-pin"/>
   </g>;
 }
 
 function Piece({ g, j }) {
-  const at = k => (k === 'xy' ? [0, 0] : j[k] || [0, 0]);
+  const pt = k => (k === 'xy' ? [0, 0] : j[k] || [0, 0]);
   switch (g.t) {
-    case 'line': return <line x1={g.a[0]} y1={g.a[1]} x2={g.b[0]} y2={g.b[1]} className={g.cls || 'xa-gear'}/>;
-    case 'rect': return <rect x={g.x} y={g.y} width={g.w} height={g.h} rx={g.r || 0} className="xa-gear-fill"/>;
-    case 'plate': { const p = add(at(g.at), g.off); return <g><circle cx={p[0]} cy={p[1]} r={g.r} className="xa-load"/><circle cx={p[0]} cy={p[1]} r="2.5" className="xa-hole"/></g>; }
-    case 'db': { const p = add(at(g.at), g.off); return <g className="xa-load-g"><rect x={p[0] - 8} y={p[1] - 2} width="16" height="4" rx="2" className="xa-load"/><rect x={p[0] - 10} y={p[1] - 6} width="5" height="12" rx="2" className="xa-load"/><rect x={p[0] + 5} y={p[1] - 6} width="5" height="12" rx="2" className="xa-load"/></g>; }
-    case 'pad': { const p = add(at(g.at), g.off); return <circle cx={p[0]} cy={p[1]} r={g.r} className="xa-pad"/>; }
-    case 'cable': { const h = at(g.at); return <g><line x1={g.from[0]} y1={g.from[1]} x2={h[0]} y2={h[1]} className="xa-cable"/><circle cx={g.from[0]} cy={g.from[1]} r="4" className="xa-gear-fill"/></g>; }
-    case 'barline': { const h = at(g.at); return <line x1={g.from[0]} y1={g.from[1]} x2={h[0]} y2={h[1]} className="xa-bar"/>; }
-    case 'seg': { const p = at(g.at); return <line x1={p[0] + g.a[0]} y1={p[1] + g.a[1]} x2={p[0] + g.b[0]} y2={p[1] + g.b[1]} className="xa-bar"/>; }
-    case 'plat': { const p = add(at(g.at), g.off); const v = dir(g.ang, g.len / 2); return <line x1={p[0] - v[0]} y1={p[1] - v[1]} x2={p[0] + v[0]} y2={p[1] + v[1]} className="xa-bar"/>; }
-    case 'backpad': { const a = at(g.from), b = at(g.to); const n = dir((j.torso || 0) - 90, 6); return <line x1={a[0] + n[0]} y1={a[1] + n[1]} x2={b[0] + n[0]} y2={b[1] + n[1]} className="xa-padline"/>; }
+    case 'line':
+      if (g.cls === 'xa-floor') return <g><rect x="2" y="133" width="196" height="6" rx="2" className="xa-floor"/><line x1="2" y1="133" x2="198" y2="133" className="xa-floor-top"/></g>;
+      if (g.cls === 'xa-thick') return <Tube a={g.a} b={g.b} w={7.4} cls="xa-padfill"/>;
+      return <Tube a={g.a} b={g.b} w={g.cls === 'xa-rail' ? 4.6 : 3.2}/>;
+    case 'rect': return <g>
+      <rect x={g.x} y={g.y} width={g.w} height={g.h} rx={g.r || 0} className="xa-cushion"/>
+      <line x1={g.x + 3} y1={g.y + 1.8} x2={g.x + g.w - 3} y2={g.y + 1.8} className="xa-cushion-hi"/>
+    </g>;
+    case 'plate': return <Plate p={add(pt(g.at), g.off)} r={g.r}/>;
+    case 'db': return <Dumbbell p={add(pt(g.at), g.off)}/>;
+    case 'pad': { const p = add(pt(g.at), g.off); return <g><circle cx={p[0]} cy={p[1]} r={g.r} className="xa-cushion"/><circle cx={p[0] - g.r * 0.3} cy={p[1] - g.r * 0.3} r={g.r * 0.35} className="xa-cushion-dot"/></g>; }
+    case 'cable': { const h = pt(g.at); return <g>
+      <line x1={g.from[0]} y1={g.from[1]} x2={h[0]} y2={h[1]} className="xa-cable"/>
+      <circle cx={g.from[0]} cy={g.from[1]} r="4.6" className="xa-pulley"/><circle cx={g.from[0]} cy={g.from[1]} r="1.4" className="xa-hub"/>
+    </g>; }
+    case 'barline': return <Tube a={g.from} b={pt(g.at)} w={3}/>;
+    case 'seg': { const p = pt(g.at); return <Tube a={add(p, g.a)} b={add(p, g.b)} w={3}/>; }
+    case 'plat': { const p = add(pt(g.at), g.off); const v = dir(g.ang, g.len / 2); return <Tube a={sub(p, v)} b={add(p, v)} w={4.4}/>; }
+    case 'backpad': { const a = pt(g.from), b = pt(g.to); const n = dir((j.torso || 0) - 90, 7.5); return <Tube a={add(a, n)} b={add(b, n)} w={7.4} cls="xa-padfill"/>; }
+    case 'stack': return <Stack {...g}/>;
     default: return null;
   }
 }
@@ -229,10 +354,15 @@ export function ExerciseArt({ id, animate = true, size = 'big', label }) {
   const B = useMemo(() => d && solve(d.B), [d]);
   if (!d) return null;
   const j = still ? B : solve(mix(d.A, d.B, t));
-  return <svg className={`xa xa-${size}`} viewBox="0 -24 200 160" role="img" aria-label={label || `Drawing: ${id}`}>
+  const feet = j.an2 ? (j.an[0] + j.an2[0]) / 2 : j.an[0];
+  const front = (d.load || []).filter(g => g.t === 'plate');
+  const behind = (d.load || []).filter(g => g.t !== 'plate');
+  return <svg className={`xa xa-${size}`} viewBox={size === 'thumb' ? '28 -14 144 150' : '0 -24 200 160'} role="img" aria-label={label || `Drawing: ${id}`}>
     {d.gear.map((g, i) => <Piece key={`g${i}`} g={g} j={j}/>)}
+    <ellipse cx={(feet + j.hip[0]) / 2} cy="133.5" rx="30" ry="3.2" className="xa-shadow"/>
     <Figure j={still ? A : B} ghost/>
-    {(d.load || []).map((g, i) => <Piece key={`l${i}`} g={g} j={j}/>)}
+    {behind.map((g, i) => <Piece key={`l${i}`} g={g} j={j}/>)}
     <Figure j={j}/>
+    {front.map((g, i) => <Piece key={`f${i}`} g={g} j={j}/>)}
   </svg>;
 }
