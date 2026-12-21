@@ -28,10 +28,22 @@ test('Legs A opens on the hack squat with a light start, the warm-up ramp, its o
   const rx = div.querySelector('[aria-label="Today\'s prescription"]').textContent;
   expect(rx).toContain('First time on this exercise');
   expect(rx).toContain('Today: 50 lb plates × 6 — a light start');
-  expect(div.textContent).toContain('Warm up first: 8 × 25 lb plates, then 4 × 40 lb plates');
+  const coach = () => div.querySelector('[aria-label="Coach says"]').textContent;
+  expect(coach()).toContain('Warm-up 1 of 2: 8 easy reps at 25 lb plates');
+  expect(coach()).toContain('Plates on each side: 10 + 2.5');
+  expect(div.querySelector('svg.xa[aria-label="How to do Hack Squat"]')).toBeTruthy();
+  expect(div.textContent).toContain('Look for: The hack squat');
+  expect(div.querySelector('details.coach-how').open).toBe(true);           // first time: how-to open
+  await click('Done warm-up 1');
+  expect(coach()).toContain('Warm-up 2 of 2: 4 easy reps at 40 lb plates');
+  await click('Done warm-up 2');
+  expect(coach()).toContain('Set 1 of 4: 6 reps at 50 lb plates');
+  expect(coach()).toContain('Plates on each side: 25');
   expect(div.textContent).toContain('Each side: 25');                   // plates on the sled, no bar
   await click('Done set 1');
   expect(onRest).toHaveBeenCalledWith(150);
+  expect(coach()).toContain('Set 2 of 4: 6 reps');
+  expect(coach()).toContain('Rest 2.5 min first');
   // Swap to the leg press: its own light start; the slot order is unchanged.
   await click('Leg Press');
   expect(div.querySelector('.lift-name').textContent).toBe('Leg Press');
@@ -47,7 +59,10 @@ test('first-time exercises ask for an effort rating, and the saved session keeps
   expect(div.querySelector('[aria-label="How did the top set feel"]')).toBeNull();
   for (const n of [1, 2, 3, 4]) await click(`Done set ${n}`);
   expect(div.textContent).toContain('How did that last set feel?');
+  expect(div.querySelector('[aria-label="Coach says"]').textContent).toContain('All sets done! How did that feel?');
   await click('Easy');
+  expect(div.querySelector('[aria-label="Coach says"]').textContent).toContain('Next up: Dumbbell Romanian Deadlift');
+  expect(div.querySelector('[aria-label="Coach says"]').textContent).toContain('Look for: A pair of dumbbells');
   await click('Next exercise ›');
   expect(div.querySelector('.lift-name').textContent).toBe('Dumbbell Romanian Deadlift');
   await click('Done set 1');
@@ -102,4 +117,22 @@ test('rest timer counts down, can be adjusted and closes itself at zero', async 
   await act(async () => { jest.advanceTimersByTime(3000); });
   expect(close).toHaveBeenCalled();
   jest.useRealTimers();
+});
+
+test('every plan exercise has a drawing, a "look for" line and a how-to; load hints say exactly what to grab', () => {
+  const { EXERCISES } = require('./lifting');
+  const { DRAWINGS, solve } = require('./exerciseArt');
+  const { GUIDE } = require('./coachGuide');
+  const { loadHint } = require('./LiftWorkout');
+  for (const id of Object.keys(EXERCISES)) {
+    expect([id, !!DRAWINGS[id], !!GUIDE[id]]).toEqual([id, true, true]);
+    const j = solve(DRAWINGS[id].A);
+    expect(Object.values(j).flat().every(n => typeof n !== 'number' || Number.isFinite(n))).toBe(true);
+  }
+  expect(loadHint(EXERCISES.bench, 135)).toBe('Each side: 45.');
+  expect(loadHint(EXERCISES.dbbench, 35)).toBe('Grab two 35 lb dumbbells.');
+  expect(loadHint(EXERCISES.dbrow, 40)).toBe('Grab one 40 lb dumbbell.');
+  expect(loadHint(EXERCISES.lat, 100)).toBe('Set the pin at 100 lb.');
+  expect(loadHint(EXERCISES.hack, 90)).toBe('Plates on each side: 45.');
+  expect(loadHint(EXERCISES.pullup, 0)).toBe('Just your bodyweight.');
 });
