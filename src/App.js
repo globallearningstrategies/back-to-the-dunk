@@ -9,7 +9,7 @@ import { C, LS_THEME, loadThemePref, applyThemePalette, FONT_DISPLAY, FONT_MONO,
 import { NavItem, PageTitle, toast, ToastHost, Confetti, Icon, Sheet, Switch } from './ui';
 import { DynoCard } from './training';
 import { LiftRestTimer, startFlow } from './LiftWorkout';
-import { liftXP, prsForWorkout, liftBadges, liftStreak, GAME_DOWS, WORKOUTS } from './lifting';
+import { liftXP, prsForWorkout, liftBadges, liftStreak, GAME_DOWS, SESSIONS, DEFAULT_GAME_DOWS, DEFAULT_PICKUP_DOWS, queueNext } from './lifting';
 import { WeekPlan, TodayPlanCard } from './weekPlan';
 import { PRCelebration, LevelCard, StrengthProgress, DunkMeter } from './liftGame';
 import { toLocalInput, ConditioningLogger, WalkLogger, LiftDateSheet } from './logging';
@@ -62,6 +62,12 @@ function Boot({ title, message, children }) {
     <div className="engine-boot-mark" aria-hidden="true">🏀</div><h1>{title}</h1>{message && <p>{message}</p>}
     {children ? <div className="engine-actions">{children}</div> : <div className="engine-skeleton" aria-hidden="true"/>}
   </div></div>;
+}
+
+const DAY_LETTERS = [[1,'M'],[2,'T'],[3,'W'],[4,'T'],[5,'F'],[6,'S'],[0,'S']];
+const DAY_NAMES = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+function DayPicker({ label, value, onChange }) {
+  return <div className="day-picker" role="group" aria-label={label}>{DAY_LETTERS.map(([d,t])=><button key={d} type="button" className="engine-chip" aria-label={`${label}: ${DAY_NAMES[d]}`} aria-pressed={value.includes(d)} onClick={()=>onChange(value.includes(d)?value.filter(x=>x!==d):[...value,d].sort())}>{t}</button>)}</div>;
 }
 
 export default function App() {
@@ -230,17 +236,21 @@ export function AccountApp({ userId, userEmail }) {
     if (type === 'game' || type === 'cross_training' || type === 'tabata') {setLoggerState({open:true,prefillType:type});return;}
     openLifting();
   };
-  // Lifting lives on the Train tab; the plan card there starts Workout A or B.
+  // Lifting lives on the Train tab; the plan card there starts the next session in the queue.
   function openLifting() {
     setTab('workout');
-    setTimeout(() => { const el = document.querySelector('[aria-label="Lifting plan"]'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); else window.scrollTo({ top: 0, behavior: 'auto' }); }, 50);
+    setTimeout(() => { const el = document.querySelector('[aria-label="Lifting plan"]'); if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); else window.scrollTo({ top: 0, behavior: 'auto' }); }, 50);
   }
-  const startLift = (workoutId, options) => {
-    draft.setFlow(startFlow(workoutId, history, options));
+  const gameDows = Array.isArray(preferences.leagueDays) ? preferences.leagueDays : DEFAULT_GAME_DOWS;
+  const pickupDows = Array.isArray(preferences.pickupDays) ? preferences.pickupDays : DEFAULT_PICKUP_DOWS;
+  const microPlates = !!preferences.microPlates;
+  const startLift = (sessionId, options = {}) => {
+    draft.setFlow(startFlow(sessionId, history, { ...options, micro: microPlates }));
     setTab('workout'); window.scrollTo({ top: 0, behavior: 'auto' });
   };
   // Drafts from the old single-session lift flow can't be resumed in the new plan.
-  useEffect(() => { if (draft.flow && draft.flow.mode === 'lift') draft.setFlow({ active: false }); }, []);
+  // Drafts from the old A/B plan (Lift A / Lift B) can't be resumed in the slot-based queue either.
+  useEffect(() => { if (draft.flow && (draft.flow.mode === 'lift' || (draft.flow.mode === 'plan' && draft.flow.entries && !SESSIONS[draft.flow.session]))) draft.setFlow({ active: false }); }, []);
   const startTimer = type => {
     draft.setFlow({active:true,mode:type,minutes:type==='tabata'?4:10});
     setTab('workout');window.scrollTo({top:0,behavior:'auto'});
@@ -298,7 +308,7 @@ export function AccountApp({ userId, userEmail }) {
   const recap = useMemo(() => weekRecap({ all, cardioSessions, shooting, goal: recapGoal }, recapStart), [all, cardioSessions, shooting, recapGoal, recapKey]);
   const recapDay = [0, 1].includes(new Date().getDay());
   const showRecap = recapRequested || (recapDay && preferences.recapDismissed !== recapKey && recap.sessions > 0);
-  const streakOptions = useMemo(() => ({ clearedAt: preferences.shoulderClearedAt || null, pausedWeeks: preferences.liftPausedWeeks || [] }), [preferences.shoulderClearedAt, preferences.liftPausedWeeks]);
+  const streakOptions = useMemo(() => ({}), []);
   const game = useMemo(() => {
     const g = engineAchievements(computeGameState(history, cardioSessions, weightLog), all, preferences, weeklyGoals);
     const achievements = [...g.achievements, ...liftBadges(history, liftStreak(history, streakOptions))];
@@ -359,7 +369,7 @@ export function AccountApp({ userId, userEmail }) {
 
   const schedule = cloud.get('schedule', DEFAULT_SCHEDULE);
   const weeklyGamePlan = cloud.get('weeklyGamePlan', {});
-  // The fixed week: basketball Tue + Thu, Shabbat off, lifting Mon + Fri (see lifting.js WEEK_TEMPLATE).
+  // Basketball Tue (pickup) + Thu (league) drive the conditioning planner; lifting follows the session queue (lifting.js).
   const constraints = useMemo(() => ({
     restDows: [6],
     gameDows: GAME_DOWS,
@@ -676,7 +686,7 @@ export function AccountApp({ userId, userEmail }) {
         {tab === "home" && <>
           {sessionResult && <section className="engine-card" role="status"><div className="engine-row"><strong>{sessionResult.title}</strong><button className="engine-link" onClick={()=>setSessionResult(null)}>Dismiss</button></div><p>{sessionResult.detail}</p></section>}
           <EngineHome onLift={openLifting} levelCard={<LevelCard compact history={history} streakOptions={streakOptions} onOpen={()=>setAwardsOpen(true)}/>}
-            todayPlan={<TodayPlanCard history={history} cardioSessions={cardioSessions} shoulderCleared={!!preferences.shoulderCleared} hasDraft={hasDraft} draftLabel={draft.flow?.mode==='plan' && draft.flow?.workout ? WORKOUTS[draft.flow.workout].name : null} onResume={resumeTraining} onStartLift={id=>startLift(id)} onBrowse={openLifting} onWarmup={()=>setWarmupOpen(true)} onWalk={()=>setWalkState({open:true,pace:'easy'})}/>}
+            todayPlan={<TodayPlanCard history={history} cardioSessions={cardioSessions} gameDows={gameDows} micro={microPlates} hasDraft={hasDraft} draftLabel={draft.flow?.mode==='plan' && SESSIONS[draft.flow?.session] ? SESSIONS[draft.flow.session].name : null} onResume={resumeTraining} onStartLift={(id,o)=>startLift(id,o)} onWarmup={()=>setWarmupOpen(true)} onWalk={()=>setWalkState({open:true,pace:'easy'})}/>}
             cardioSessions={cardioSessions} constraints={constraints} preferences={preferences} weeklyGoals={weeklyGoals} courtRatings={courtRatings} onRate={rateCourt} hasDraft={hasDraft} onResume={resumeTraining} onStart={startTraining} onGoTab={setTab} onQuickAdd={()=>setQuickAddOpen(true)} onFastBreak={()=>setFastBreakOpen(true)} onThrees={()=>setShotState({open:true})} onWarmup={()=>setWarmupOpen(true)} onLogGame={logGame} warmedUp={preferences.lastWarmup===todayKey()} onWalk={pace=>setWalkState({open:true,pace})} zoneTwo={<ZoneTwoCard compact all={all} preferences={preferences} age={bodyStats.age} onLog={()=>setWalkState({open:true,pace:'brisk'})}/>} extraCards={<><ConditioningTestCard compact tests={conditioningTests(dynoSaved, cardioSessions)} onStart={openConditioningTest}/></>} recap={showRecap ? <WeekRecap recap={recap} onDismiss={()=>{setRecapRequested(false);updatePreferences({recapDismissed:recapKey});}} onOpenLog={()=>setTab('history')}/> : null} shooting={shooting} all={all} onOpenAwards={()=>setAwardsOpen(true)} onLogType={type=>setLoggerState({open:true,prefillType:type})}
             stack={{ d3: !!vitaminD3Log[todayKey()], creatine: !!creatineLog[todayKey()] }}
             onStack={(which) => {
@@ -687,7 +697,7 @@ export function AccountApp({ userId, userEmail }) {
         </>}
 
         {(tab === "workout" || draft.flow?.active) && <div hidden={tab!=="workout"}>
-          <TrainWorkspace draft={draft} history={history} onStart={startTraining} onStartTimer={startTimer} onRest={restEnabled?()=>setLiftRest({seconds:restSeconds,startedAt:Date.now()}):null} onSaveLift={saveLift} onStartLift={startLift} shoulderCleared={!!preferences.shoulderCleared} onSettings={()=>{setTab('settings');window.scrollTo({top:0,behavior:'auto'});}} onSaveConditioning={logConditioning} onFastBreak={()=>setFastBreakOpen(true)} onThrees={()=>setShotState({open:true})} onWarmup={()=>setWarmupOpen(true)} onBriskWalk={()=>setWalkState({open:true,pace:'brisk'})} onLog={type=>setLoggerState({open:true,prefillType:type})} onWalk={()=>setWalkState({open:true})} onDyno={<DynoCard onLog={logDyno}/>} busy={busy}/>
+          <TrainWorkspace draft={draft} history={history} onStart={startTraining} onStartTimer={startTimer} onRest={restEnabled?(sec)=>setLiftRest({seconds:sec||restSeconds,startedAt:Date.now()}):null} onSaveLift={saveLift} onStartLift={startLift} nextSession={queueNext(history).next} micro={microPlates} onSaveConditioning={logConditioning} onFastBreak={()=>setFastBreakOpen(true)} onThrees={()=>setShotState({open:true})} onWarmup={()=>setWarmupOpen(true)} onBriskWalk={()=>setWalkState({open:true,pace:'brisk'})} onLog={type=>setLoggerState({open:true,prefillType:type})} onWalk={()=>setWalkState({open:true})} onDyno={<DynoCard onLog={logDyno}/>} busy={busy}/>
         </div>}
 
         {/* ── NUTRITION ── */}
@@ -722,8 +732,8 @@ export function AccountApp({ userId, userEmail }) {
 
         {/* ── PLAN ── */}
         {tab === "goals" && <>
-          <div className="ease-up"><PageTitle kicker="Lift Mon + Fri · Basketball Tue + Thu">Your week</PageTitle></div>
-          <WeekPlan history={history} cardioSessions={cardioSessions} shoulderCleared={!!preferences.shoulderCleared} onStartLift={id => startLift(id)} onWarmup={() => setWarmupOpen(true)} onWalk={() => setWalkState({ open: true, pace: 'easy' })}/>
+          <div className="ease-up"><PageTitle kicker="Legs A → Upper → Legs B → Upper · no fixed days">Your week</PageTitle></div>
+          <WeekPlan history={history} cardioSessions={cardioSessions} gameDows={gameDows} pickupDows={pickupDows} onStartLift={id => startLift(id)} onWarmup={() => setWarmupOpen(true)} onWalk={() => setWalkState({ open: true, pace: 'easy' })}/>
         </>}
 
         {tab === "settings" && <>
@@ -733,9 +743,10 @@ export function AccountApp({ userId, userEmail }) {
           <LoadBoundary><DataExport cardioSessions={cardioSessions} history={history} weightLog={weightLog} shooting={shooting} courtRatings={courtRatings} legsLog={legsLog} foodEntries={foodEntries} cloudState={{ preferences, weeklyGoals, schedule, weeklyGamePlan, body: bodyStats, protein: proteinLog, calories: calorieLog, vitaminD3: vitaminD3Log, creatine: creatineLog, foodFavorites }}/></LoadBoundary>
           <BodySettings body={bodyStats} latestWeight={weightLog[0] ? Number(weightLog[0].weight) : null} onSave={next=>{updateBodyStats(next);toast('Body & weight goal saved');}}/>
           <section className="engine-card" aria-label="Lifting"><h2>Lifting</h2>
-            <div className="engine-setting"><div><strong>Shoulder cleared</strong><small>Turn on when you get the OK to lift. Until then the A/B plan is a browsable preview.</small></div><Switch label="Shoulder cleared" checked={!!preferences.shoulderCleared} onChange={on=>{updatePreferences({shoulderCleared:on,...(on && !preferences.shoulderClearedAt ? {shoulderClearedAt:new Date().toISOString()} : {})});toast(on?'💪 Lifting plan unlocked':'Lifting plan locked — preview only');}}/></div>
-            <div className="engine-setting"><div><strong>Shoulder not cleared this week</strong><small>Keeps your lifting streak from breaking this week.</small></div><Switch label="Shoulder not cleared this week" checked={(preferences.liftPausedWeeks||[]).includes(weekKey(new Date()))} onChange={on=>{const k=weekKey(new Date());const list=(preferences.liftPausedWeeks||[]).filter(x=>x!==k);updatePreferences({liftPausedWeeks:on?[...list,k]:list});}}/></div>
-            <div className="engine-setting"><div><strong>Rest between sets</strong><small>Starts automatically after each Done.</small></div>
+            <div className="engine-setting"><div><strong>League game days</strong><small>No heavy legs in the 2 days before. A legs session swaps for Upper.</small></div><DayPicker label="League game days" value={gameDows} onChange={v=>updatePreferences({leagueDays:v})}/></div>
+            <div className="engine-setting"><div><strong>Pickup days</strong><small>Count as a hard session; no leg guardrail.</small></div><DayPicker label="Pickup days" value={pickupDows} onChange={v=>updatePreferences({pickupDays:v})}/></div>
+            <div className="engine-setting"><div><strong>Micro-plates available</strong><small>Upper-body jumps become 2.5 lb, lower-body 5 lb.</small></div><Switch label="Micro-plates available" checked={microPlates} onChange={on=>updatePreferences({microPlates:on})}/></div>
+            <div className="engine-setting"><div><strong>Default rest</strong><small>Each plan exercise uses its own rest (60 s–3 min); this is the fallback.</small></div>
               <select aria-label="Rest between sets" value={restSeconds} onChange={e=>updatePreferences({restSeconds:Number(e.target.value)})} className="lift-select">{[60,75,90,120,150,180,240].map(n=><option key={n} value={n}>{n<120?`${n} s`:`${n/60} min`}</option>)}</select></div>
           </section>
           <section className="engine-card"><h2>Make it yours</h2>
@@ -776,7 +787,7 @@ export function AccountApp({ userId, userEmail }) {
       {/* ── QUICK ADD bottom sheet ── */}
       {quickAddOpen && <Sheet label="Quick add" title="Log your work" titleId="quick-add-title" onClose={()=>setQuickAddOpen(false)}>
         {[['On the court',[['game','Basketball','Game or pickup','ball',()=>setLoggerState({open:true,prefillType:'game'})],['threes','100 threes','Total or by spot','target',()=>setShotState({open:true})],['ft','Free throws','Shots and makes','target',()=>setShotState({open:true,kind:'ft'})]]],
-          ['Strength',[['lift','Lift / Gym session','Workout A or B','dumbbell',openLifting]]],
+          ['Strength',[['lift','Lift / Gym session','Legs A · Upper · Legs B','dumbbell',openLifting]]],
           ['Conditioning',[['sprints','10 sprints','Fast breaks','bolt',()=>setFastBreakOpen(true)],['tabata','Tabata','4-minute intervals','flame',()=>setLoggerState({open:true,prefillType:'tabata'})],['long_interval','Intervals','Other interval work','chart',()=>setLoggerState({open:true,prefillType:'long_interval'})],['brisk_walk','Zone 2 walk','Builds your aerobic base','walk',()=>setWalkState({open:true,pace:'brisk'})],['walk','Easy walk','Recovery stroll','walk',()=>setWalkState({open:true,pace:'easy'})]]],
           ['Body',[['food','Food','Meals and protein','fuel',()=>setTab('nutrition')],['weight','Weight','Weekly check-in','scale',()=>setTab('weight')]]]].map(([heading,items])=><React.Fragment key={heading}>
           <div className="engine-label engine-section-label">{heading}</div>

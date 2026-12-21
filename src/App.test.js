@@ -195,8 +195,14 @@ test('a section that fails to load shows a retry message instead of breaking the
   expect(div.textContent).toContain('Still here');
   expect(div.querySelector('[role="alert"]').textContent).toContain('couldn’t load');
 });
-test('Sweat440 is gone: the Lift tile opens the locked plan, Settings unlocks it, and a finished workout celebrates a PR', async () => {
-  const prior=[{ id: 5, session_name: 'Lift A', logged_at: new Date(Date.now()-7*86400000).toISOString(), exercises: [{ name: 'Barbell Squat', sets: 3, weight: 125, set_details: [{reps:8,weight:125},{reps:8,weight:125},{reps:8,weight:125}] }] }];
+test('Sweat440 is gone: the Lift tile opens the session queue, Settings holds game days and micro-plates, and a finished session celebrates a PR', async () => {
+  const ago=d=>new Date(Date.now()-d*86400000).toISOString();
+  const sets=(w,r,n)=>Array.from({length:n},()=>({reps:r,weight:w}));
+  const prior=[
+    { id: 7, session_name: 'Upper Body', logged_at: ago(7), exercises: [{ name: 'Bench Press', sets: 4, weight: 95, set_details: sets(95,6,4) }] },
+    { id: 6, session_name: 'Legs B', logged_at: ago(14), exercises: [{ name: 'Romanian Deadlift', sets: 4, weight: 95, set_details: sets(95,8,4) }] },
+    { id: 5, session_name: 'Legs A', logged_at: ago(21), exercises: [{ name: 'Hack Squat', slot: 'squat', sets: 4, weight: 125, set_details: sets(125,10,4) }] },
+  ];
   const stored=new Map();
   const upsert=jest.fn(async rows=>{rows.forEach(r=>stored.set(r.key,r));return {error:null};});
   const query={insert:jest.fn(()=>query),select:jest.fn(()=>query),single:jest.fn(async()=>({data:{id:99,...query.insert.mock.calls[query.insert.mock.calls.length-1][0]}})),upsert};
@@ -206,26 +212,30 @@ test('Sweat440 is gone: the Lift tile opens the locked plan, Settings unlocks it
   expect(div.textContent).not.toContain('Sweat440');
   expect(div.querySelector('[aria-label="Strength level"]')).toBeTruthy();
   await flush(()=>div.querySelector('[aria-label="Lift / Gym session"]').click());
-  expect(div.querySelector('[aria-label="Lifting plan"]').textContent).toContain('Locked until your shoulder is cleared');
+  const card=div.querySelector('[aria-label="Lifting plan"]');
+  expect(card.textContent).toContain('Legs A · next');
+  expect(card.textContent).not.toContain('shoulder');
   await flush(()=>div.querySelector('[aria-label="Settings"]').click());
-  await flush(()=>div.querySelector('[role="switch"][aria-label="Shoulder cleared"]').click());
-  expect(upsert.mock.calls.flatMap(c=>c[0])).toContainEqual(expect.objectContaining({key:'preferences:shoulderCleared',value:true}));
+  expect(div.querySelector('[aria-label="League game days: Thursday"]').getAttribute('aria-pressed')).toBe('true');
+  expect(div.querySelector('[aria-label="Pickup days: Tuesday"]').getAttribute('aria-pressed')).toBe('true');
+  await flush(()=>div.querySelector('[role="switch"][aria-label="Micro-plates available"]').click());
+  expect(upsert.mock.calls.flatMap(c=>c[0])).toContainEqual(expect.objectContaining({key:'preferences:microPlates',value:true}));
+  await flush(()=>div.querySelector('[role="switch"][aria-label="Micro-plates available"]').click());
   await click('Train');
-  await click('Start Workout A');
-  expect(div.querySelector('.lift-name').textContent).toBe('Barbell Squat');
-  expect(div.textContent).toContain('Last time: 125 lb × 8, 8, 8');
-  expect(div.textContent).toContain('→ Today: 135 lb × 6');
-  for (const n of [1,2,3]) await flush(()=>div.querySelector(`[aria-label="Done set ${n}"]`).click());
+  await click('Start Legs A');
+  expect(div.querySelector('.lift-name').textContent).toBe('Hack Squat');
+  expect(div.textContent).toContain('Last time: 125 lb plates × 10, 10, 10, 10');
+  expect(div.textContent).toContain('→ Today: 135 lb plates × 6');
+  for (const n of [1,2,3,4]) await flush(()=>div.querySelector(`[aria-label="Done set ${n}"]`).click());
   expect(div.querySelector('[role="timer"]')).toBeTruthy();
-  await click('Next exercise ›'); await click('Next exercise ›'); await click('Finish ›');
+  for (let i=0;i<4;i++) await click('Next exercise ›');
+  await click('Finish ›');
   await click('Save workout');
-  const saved=query.insert.mock.calls.find(c=>c[0].session_name==='Lift A')[0];
-  expect(saved.exercises[0]).toEqual(expect.objectContaining({name:'Barbell Squat',weight:135,reps:'6,6,6'}));
+  const saved=query.insert.mock.calls.find(c=>c[0].session_name==='Legs A')[0];
+  expect(saved.exercises[0]).toEqual(expect.objectContaining({name:'Hack Squat',slot:'squat',weight:135,reps:'6,6,6,6'}));
   const pr=div.querySelector('[aria-label="New personal record"]');
-  expect(pr.textContent).toContain('Barbell Squat');
-  expect(pr.textContent).toContain('135 lb');
+  expect(pr.textContent).toContain('Hack Squat');
   expect(pr.textContent).toContain('Previous best: 125 lb');
   await click('Skip');
-  expect(div.querySelector('[aria-label="New personal record"]')).toBeNull();
-  expect(div.textContent).toContain('Lift A recorded');
+  expect(div.textContent).toContain('Legs A recorded');
 });

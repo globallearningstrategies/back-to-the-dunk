@@ -1,50 +1,134 @@
 /* Lifting plan, progression and gamification — pure logic, no UI.
-   Workouts are stored in the existing `workouts` table: session_name "Lift A" /
-   "Lift B", exercises [{ name, sets, reps, weight, set_details: [{ reps, weight }],
-   volume, kind, target }]. Older sessions ("A: Strength & Power" etc.) are read
-   too, so progression starts from real numbers. */
+   Workouts are stored in the existing `workouts` table: session_name "Legs A" /
+   "Upper Body" / "Legs B" (older "Lift A"/"Lift B" still count), exercises
+   [{ name, slot, sets, reps, weight, set_details: [{ reps, weight }], volume,
+   kind, target, rating }].
 
-export const PLAN_SESSION = { A: 'Lift A', B: 'Lift B' };
+   The plan (Dec 21 2026): sessions rotate in a queue — Legs A → Upper → Legs B
+   → Upper — not pinned to weekdays, so a missed day never breaks anything.
+   Every session is built on compound lifts; each slot offers several options
+   for the same movement pattern, and swaps never cross slots. */
 
+export const PLAN_SESSION = { A: 'Lift A', B: 'Lift B' };   // legacy names, still read
+
+const T = 'Leave 1–2 reps in the tank.';
+const SLOW = 'Lower it over 2–3 seconds.';
+/* kind: barbell (bar 45 included) · dumbbell (lb each hand) · machine (plates
+   loaded on a sled/landmine, no bar counted) · stack (pin-loaded cable/machine)
+   · weighted (bodyweight + added lb) · bodyweight. inc: +5 upper, +10 lower
+   (dumbbells: per hand). start: a deliberately light first-time load. */
 export const EXERCISES = {
-  squat:   { id: 'squat',   name: 'Barbell Squat',          kind: 'barbell',  sets: 3, min: 6, max: 8,  inc: 10, start: [45, 65, 95] },
-  bench:   { id: 'bench',   name: 'Bench Press',            kind: 'barbell',  sets: 3, min: 6, max: 8,  inc: 5,  start: [45, 65, 85] },
-  row:     { id: 'row',     name: 'Chest-Supported Row',    kind: 'dumbbell', sets: 3, min: 8, max: 10, inc: 5,  start: [15, 20, 25], aliases: ['Dumbbell Row'] },
-  rdl:     { id: 'rdl',     name: 'Romanian Deadlift',      kind: 'barbell',  sets: 3, min: 6, max: 8,  inc: 10, start: [65, 95, 115] },
-  lat:     { id: 'lat',     name: 'Lat Pulldown',           kind: 'stack',    sets: 3, min: 8, max: 10, inc: 5,  start: [70, 90, 110] },
-  apu:     { id: 'apu',     name: 'Assisted Pull-Up',       kind: 'stack',    sets: 3, min: 8, max: 10, inc: 5,  start: [90, 70, 50], assist: true },
-  incline: { id: 'incline', name: 'Incline Dumbbell Press', kind: 'dumbbell', sets: 3, min: 8, max: 10, inc: 5,  start: [20, 25, 30] },
-  ohp:     { id: 'ohp',     name: 'Overhead Press',         kind: 'barbell',  sets: 3, min: 6, max: 8,  inc: 5,  start: [45, 55, 65], needsShoulder: true },
-  boxjump: { id: 'boxjump', name: 'Box Jump',               kind: 'bodyweight', sets: 4, min: 5, max: 5, inc: 0, finisher: true },
-  calf:    { id: 'calf',    name: 'Calf Raise',             kind: 'bodyweight', sets: 4, min: 20, max: 20, inc: 0, finisher: true },
+  // Squat pattern (tall lifter: back squat deprioritized)
+  hack:       { id: 'hack', name: 'Hack Squat', kind: 'machine', lower: true, sets: 4, min: 6, max: 10, rest: 150, inc: 10, start: 50, note: 'Feet mid-platform, full depth you own. Plates added, sled not counted.' },
+  legpress:   { id: 'legpress', name: 'Leg Press', kind: 'machine', lower: true, sets: 4, min: 8, max: 12, rest: 150, inc: 10, start: 90, note: 'Feet mid-platform; lower and wider for more glute. Plates added, sled not counted.' },
+  ssb:        { id: 'ssb', name: 'Safety-Bar Squat', kind: 'barbell', lower: true, sets: 4, min: 5, max: 8, rest: 180, inc: 10, start: 95, note: 'Only if the gym has a safety squat bar. Load shown assumes a 45 lb bar; SSBs are often heavier.' },
+  smithsquat: { id: 'smithsquat', name: 'Smith Machine Squat', kind: 'machine', lower: true, sets: 3, min: 8, max: 10, rest: 120, inc: 10, start: 50, note: 'Feet slightly forward. Plates added, bar not counted.' },
+  squat:      { id: 'squat', name: 'Barbell Squat', kind: 'barbell', lower: true, sets: 3, min: 6, max: 8, rest: 180, inc: 10, start: 95, note: 'Deprioritized for long femurs; hack squat or leg press first.' },
+  bss:        { id: 'bss', name: 'Bulgarian Split Squat', kind: 'dumbbell', lower: true, sets: 3, min: 8, max: 8, perSide: true, rest: 90, inc: 5, start: 15, note: 'Reps are per leg. Light dumbbells or bodyweight the first time.' },
+  lunge:      { id: 'lunge', name: 'Dumbbell Reverse Lunge', kind: 'dumbbell', lower: true, sets: 3, min: 8, max: 10, perSide: true, rest: 90, inc: 5, start: 20, note: 'Reps are per leg. Step back long enough for your femurs.' },
+  // Hinge
+  rdl:        { id: 'rdl', name: 'Romanian Deadlift', kind: 'barbell', lower: true, sets: 4, min: 6, max: 10, rest: 150, inc: 10, start: 95, note: 'Hips back, soft knees, bar close. Stop when the hamstrings stop you.' },
+  dbrdl:      { id: 'dbrdl', name: 'Dumbbell Romanian Deadlift', kind: 'dumbbell', lower: true, sets: 3, min: 8, max: 10, rest: 120, inc: 5, start: 30, note: 'Hips back, dumbbells close to the legs.' },
+  trapbar:    { id: 'trapbar', name: 'Trap-Bar Deadlift', kind: 'barbell', lower: true, sets: 4, min: 5, max: 8, rest: 180, inc: 10, start: 135, note: 'Tall-lifter friendly, neutral grip. Load assumes a 45 lb bar; many trap bars weigh more.' },
+  hipthrust:  { id: 'hipthrust', name: 'Hip Thrust', kind: 'barbell', lower: true, sets: 3, min: 8, max: 12, rest: 120, inc: 10, start: 95, note: 'Machine or barbell. Chin tucked, pause at the top.' },
+  goodmorning:{ id: 'goodmorning', name: 'Good Morning', kind: 'barbell', lower: true, sets: 3, min: 8, max: 8, rest: 120, inc: 5, start: 45, note: 'Light, and only if your back feels good today.' },
+  // Leg accessories (part of the leg sessions, after the compounds)
+  legcurl:    { id: 'legcurl', name: 'Leg Curl', kind: 'stack', lower: true, accessory: true, sets: 3, min: 10, max: 12, rest: 75, inc: 5, start: 50, note: 'Lying or seated.' },
+  legext:     { id: 'legext', name: 'Leg Extension', kind: 'stack', lower: true, accessory: true, sets: 3, min: 10, max: 15, rest: 75, inc: 5, start: 50 },
+  backext:    { id: 'backext', name: 'Back Extension', kind: 'bodyweight', lower: true, accessory: true, sets: 2, min: 12, max: 15, rest: 60, inc: 0, note: 'Hold a plate once 15 is easy.' },
+  calf:       { id: 'calf', name: 'Calf Raise', kind: 'stack', lower: true, accessory: true, sets: 3, min: 12, max: 15, rest: 60, inc: 10, start: 90, note: 'Standing. Full stretch at the bottom.' },
+  seatedcalf: { id: 'seatedcalf', name: 'Seated Calf Raise', kind: 'machine', lower: true, accessory: true, sets: 3, min: 12, max: 15, rest: 60, inc: 10, start: 45 },
+  // Upper push
+  bench:      { id: 'bench', name: 'Bench Press', kind: 'barbell', sets: 4, min: 5, max: 8, rest: 150, inc: 5, start: 95, tempo: true, note: 'Long arms = long range; stop the bar where your shoulders stay happy.' },
+  dbbench:    { id: 'dbbench', name: 'Dumbbell Bench Press', kind: 'dumbbell', sets: 4, min: 6, max: 10, rest: 120, inc: 5, start: 35, tempo: true, note: 'Friendlier bottom position for long arms.' },
+  incline:    { id: 'incline', name: 'Incline Dumbbell Press', kind: 'dumbbell', sets: 3, min: 6, max: 10, rest: 120, inc: 5, start: 30, tempo: true, note: 'Bench at about 30°.' },
+  inclinebb:  { id: 'inclinebb', name: 'Incline Barbell Press', kind: 'barbell', sets: 3, min: 6, max: 10, rest: 150, inc: 5, start: 75, tempo: true, note: 'Bench at about 30°.' },
+  floorpress: { id: 'floorpress', name: 'Floor Press', kind: 'barbell', sets: 3, min: 6, max: 8, rest: 150, inc: 5, start: 95, tempo: true, note: 'Short range — good for heavy days or a cranky shoulder.' },
+  closegrip:  { id: 'closegrip', name: 'Close-Grip Bench Press', kind: 'barbell', sets: 3, min: 8, max: 10, rest: 120, inc: 5, start: 75, tempo: true, note: 'Hands shoulder-width. Triceps compound.' },
+  ohp:        { id: 'ohp', name: 'Overhead Press', kind: 'barbell', sets: 4, min: 5, max: 8, rest: 150, inc: 5, start: 65, tempo: true, note: 'Standing. Squeeze glutes, ribs down.' },
+  dbohp:      { id: 'dbohp', name: 'Seated Dumbbell Shoulder Press', kind: 'dumbbell', sets: 3, min: 8, max: 10, rest: 120, inc: 5, start: 25, tempo: true },
+  landmine:   { id: 'landmine', name: 'Landmine Press', kind: 'machine', sets: 3, min: 8, max: 10, perSide: true, rest: 90, inc: 5, start: 25, tempo: true, oneEnd: true, note: 'Half-kneeling, reps per side. Plates on the bar end; bar not counted.' },
+  dip:        { id: 'dip', name: 'Weighted Dip', kind: 'weighted', sets: 3, min: 6, max: 10, rest: 120, inc: 5, start: 0, tempo: true, note: 'Controlled depth; stop if it pinches. Add weight once 10 is clean.' },
+  // Upper pull
+  row:        { id: 'row', name: 'Chest-Supported Row', kind: 'dumbbell', sets: 4, min: 8, max: 10, rest: 120, inc: 5, start: 30, aliases: ['Dumbbell Row'], note: 'Machine or incline bench — your lower back is not the limiter.' },
+  dbrow:      { id: 'dbrow', name: 'One-Arm Dumbbell Row', kind: 'dumbbell', sets: 3, min: 8, max: 10, perSide: true, rest: 90, inc: 5, start: 40, note: 'Knee on the bench, reps per side.' },
+  cablerow:   { id: 'cablerow', name: 'Seated Cable Row', kind: 'stack', sets: 3, min: 10, max: 12, rest: 90, inc: 5, start: 80, note: 'Neutral grip.' },
+  bbrow:      { id: 'bbrow', name: 'Barbell Bent-Over Row', kind: 'barbell', sets: 4, min: 6, max: 10, rest: 120, inc: 5, start: 95, note: 'Torso about 45°. Keep the load honest.' },
+  pullup:     { id: 'pullup', name: 'Pull-Up', kind: 'weighted', sets: 4, min: 4, max: 8, rest: 120, inc: 5, start: 0, note: 'Neutral grip is fine. Add weight once 8 is clean.' },
+  lat:        { id: 'lat', name: 'Lat Pulldown', kind: 'stack', sets: 3, min: 8, max: 12, rest: 90, inc: 5, start: 100, note: 'To the chest — never behind the neck.' },
+  apu:        { id: 'apu', name: 'Assisted Pull-Up', kind: 'stack', sets: 3, min: 8, max: 10, rest: 90, inc: 5, start: 70, assist: true, note: 'Less assistance = progress.' },
+  // Optional finishers (isolation — never replace a compound)
+  pushdown:   { id: 'pushdown', name: 'Triceps Pushdown', kind: 'stack', finisher: true, sets: 2, min: 10, max: 12, rest: 60, inc: 5, start: 40 },
+  ohext:      { id: 'ohext', name: 'Overhead Cable Extension', kind: 'stack', finisher: true, sets: 2, min: 10, max: 12, rest: 60, inc: 5, start: 30 },
+  curl:       { id: 'curl', name: 'Dumbbell Curl', kind: 'dumbbell', finisher: true, sets: 2, min: 10, max: 12, rest: 60, inc: 5, start: 20 },
+  hammer:     { id: 'hammer', name: 'Hammer Curl', kind: 'dumbbell', finisher: true, sets: 2, min: 10, max: 12, rest: 60, inc: 5, start: 20 },
+  fly:        { id: 'fly', name: 'Cable Fly', kind: 'stack', finisher: true, sets: 2, min: 12, max: 15, rest: 60, inc: 5, start: 20 },
+  lateral:    { id: 'lateral', name: 'Lateral Raise', kind: 'dumbbell', finisher: true, sets: 2, min: 12, max: 15, rest: 60, inc: 5, start: 10 },
+  facepull:   { id: 'facepull', name: 'Face Pull', kind: 'stack', finisher: true, sets: 2, min: 15, max: 15, rest: 60, inc: 5, start: 30 },
 };
+for (const d of Object.values(EXERCISES)) d.effort = [T, d.tempo ? SLOW : null].filter(Boolean).join(' ');
 
-export const WORKOUTS = {
-  A: { id: 'A', name: 'Workout A', day: 'Monday', dow: 1, main: [{ id: 'squat' }, { id: 'bench' }, { id: 'row' }] },
-  B: { id: 'B', name: 'Workout B', day: 'Friday', dow: 5, main: [{ id: 'rdl' }, { id: 'lat', swaps: ['apu'] }, { id: 'incline', swaps: ['ohp'] }] },
+/* Sessions: slots in order. Each slot lists its options (first = default);
+   `sets` overrides an option's set count inside that slot. */
+export const SESSIONS = {
+  legsA: { id: 'legsA', name: 'Legs A', title: 'Legs A · quad focus', lower: true,
+    warmup: '5 min bike or incline treadmill walk · 10 bodyweight squats · 10 leg swings each side',
+    slots: [
+      { id: 'squat', label: 'Squat pattern', options: ['hack', 'legpress', 'ssb', 'smithsquat', 'bss', 'squat'] },
+      { id: 'hinge', label: 'Hinge', options: ['dbrdl', 'rdl', 'trapbar'] },
+      { id: 'single', label: 'Single leg', options: ['bss', 'lunge'], sets: { bss: 2, lunge: 2 } },
+      { id: 'legacc', label: 'Leg accessory', options: ['legcurl', 'legext'] },
+      { id: 'calf', label: 'Calves', options: ['calf', 'seatedcalf'] },
+    ] },
+  upper: { id: 'upper', name: 'Upper Body', title: 'Upper Body · compounds first',
+    warmup: '5 min easy bike or rower · arm circles · light band pull-aparts',
+    superset: 'Pair each push with the pull after it: a set of one, then the other, 90 s rest between rounds — same work in about 60% of the time.',
+    slots: [
+      { id: 'press', label: 'Press', options: ['bench', 'dbbench', 'incline', 'inclinebb', 'floorpress'] },
+      { id: 'row', label: 'Row', options: ['row', 'dbrow', 'cablerow', 'bbrow'] },
+      { id: 'press2', label: 'Second press', options: ['ohp', 'dbohp', 'landmine', 'dip', 'closegrip'] },
+      { id: 'pull', label: 'Vertical pull', options: ['pullup', 'lat', 'apu'] },
+    ],
+    finishers: ['pushdown', 'ohext', 'curl', 'hammer', 'fly', 'lateral', 'facepull'] },
+  legsB: { id: 'legsB', name: 'Legs B', title: 'Legs B · hinge focus', lower: true,
+    warmup: '5 min bike or incline treadmill walk · 10 glute bridges · 10 leg swings each side',
+    slots: [
+      { id: 'hinge', label: 'Hinge', options: ['rdl', 'trapbar', 'dbrdl', 'goodmorning'] },
+      { id: 'glute', label: 'Second compound', options: ['hipthrust', 'bss', 'legpress'] },
+      { id: 'legacc', label: 'Hamstrings', options: ['legcurl'] },
+      { id: 'back', label: 'Lower back', options: ['backext'] },
+      { id: 'calf', label: 'Calves', options: ['seatedcalf', 'calf'] },
+    ] },
 };
-export const FINISHERS = ['boxjump', 'calf'];
-
-// The week: Mon Lift A · Tue Basketball · Wed Rest/easy walk · Thu Basketball · Fri Lift B · Sat Shabbat · Sun Family/light.
-export const WEEK_TEMPLATE = [
-  { dow: 1, kind: 'lift', workout: 'A', title: 'Lift A', detail: 'Squat · Bench · Chest-supported row' },
-  { dow: 2, kind: 'game', title: 'Basketball', detail: 'Game night. Warm up, then play.' },
-  { dow: 3, kind: 'rest', title: 'Rest or easy walk', detail: 'An easy zone 2 walk if your legs want it.' },
-  { dow: 4, kind: 'game', title: 'Basketball', detail: 'Game night. Warm up, then play.' },
-  { dow: 5, kind: 'lift', workout: 'B', title: 'Lift B', detail: 'RDL · Lat pulldown · Incline press' },
-  { dow: 6, kind: 'shabbat', title: 'Shabbat', detail: 'Rest day.' },
-  { dow: 0, kind: 'family', title: 'Family / light', detail: 'Easy movement if any.' },
+export const MAX_FINISHERS = 2;
+export const QUEUE = ['legsA', 'upper', 'legsB', 'upper'];
+export const CONDITIONING = [
+  { id: 'zone2', name: 'Zone 2 walk or ride', detail: '30 min at 104–121 BPM. Always allowed.' },
+  { id: 'sprints', name: 'Court sprints', detail: '8–10 × court length, 60–90 s rest. Stop when speed drops.' },
+  { id: 'pickup', name: 'Pickup basketball', detail: 'Counts as the day’s hard session.' },
+  { id: 'sled', name: 'Sled push', detail: '6–8 × 20 m on turf, full rest.' },
 ];
-export const GAME_DOWS = WEEK_TEMPLATE.filter(d => d.kind === 'game').map(d => d.dow);
-export const templateFor = (date = new Date()) => WEEK_TEMPLATE.find(d => d.dow === new Date(date).getDay());
+export const SAMPLE_WEEKS = [
+  { title: 'With a Thursday game', days: ['Sun · Zone 2', 'Mon · Legs A + rows', 'Tue · Pickup', 'Wed · Upper (push/pull)', 'Thu · Easy walk + game', 'Fri · Off or Zone 2', 'Sat · Off'] },
+  { title: 'No game this week', days: ['Mon · Legs A', 'Tue · Pickup + sprint finisher', 'Wed · Upper', 'Thu · Legs B or sprints', 'Fri · Light or off', 'Sat · Off', 'Sun · Zone 2'] },
+];
+// Basketball defaults: Thursday league is the game (guardrail); Tuesday pickup is a hard session.
+export const DEFAULT_GAME_DOWS = [4];
+export const DEFAULT_PICKUP_DOWS = [2];
+// Used by the conditioning planner: both basketball nights.
+export const GAME_DOWS = [2, 4];
 
 const round5 = n => Math.round(n / 5) * 5;
+const roundTo = (n, step) => Math.round(n / step) * step;
 const startOfDay = d => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
 export const weekStartOf = d => { const x = startOfDay(d); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
 export const weekKeyOf = d => { const x = weekStartOf(d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+const sameDay = (a, b) => startOfDay(a).getTime() === startOfDay(b).getTime();
 
-export const exerciseByName = name => Object.values(EXERCISES).find(e => e.name === name) || null;
-export const isPlanWorkout = w => w && (w.session_name === PLAN_SESSION.A || w.session_name === PLAN_SESSION.B);
+const SESSION_BY_NAME = Object.fromEntries(Object.values(SESSIONS).map(s => [s.name, s.id]));
+export const sessionIdOf = w => (w && SESSION_BY_NAME[w.session_name]) || null;
+export const exerciseByName = name => Object.values(EXERCISES).find(e => e.name === name || (e.aliases || []).includes(name)) || null;
+export const isPlanWorkout = w => !!w && (!!sessionIdOf(w) || w.session_name === PLAN_SESSION.A || w.session_name === PLAN_SESSION.B);
 export const isLiftWorkout = w => w && w.session_name && w.session_name !== 'Treadmill Walk';
 
 // Sets from a stored exercise record: set_details if present, else sets × reps (reps may be "6,6,6" or 6).
@@ -67,54 +151,171 @@ export function exerciseHistory(history, def) {
       const sets = setsOf(rec).filter(s => s.reps > 0);
       if (!sets.length) return null;
       return { date: new Date(w.logged_at), workoutId: w.id, name: rec.name, alias: rec.name !== def.name, sets,
-        weight: Math.max(...sets.map(s => s.weight)), target: rec.target || null };
+        weight: Math.max(...sets.map(s => s.weight)), target: rec.target || null, rating: rec.rating || null };
     })
     .filter(Boolean).sort((a, b) => a.date - b.date);
 }
 
+// An option inside a slot (applies the slot's set override).
+export function slotDef(slot, id) {
+  const base = EXERCISES[id];
+  const sets = slot && slot.sets && slot.sets[id];
+  return sets ? { ...base, sets } : base;
+}
+// The option used last time in this slot (by the saved slot, else by any option's name), else the default.
+export function rememberedChoice(history, sessionId, slot) {
+  const plan = history.filter(w => sessionIdOf(w) === sessionId).sort((a, b) => new Date(b.logged_at) - new Date(a.logged_at));
+  for (const w of plan) {
+    const recs = w.exercises || [];
+    const bySlot = recs.find(r => r.slot === slot.id);
+    const rec = bySlot || recs.find(r => { const d = exerciseByName(r.name); return d && slot.options.includes(d.id); });
+    if (rec) { const d = exerciseByName(rec.name); if (d && slot.options.includes(d.id)) return d.id; }
+  }
+  return slot.options[0];
+}
+
+export const stepOf = (def, micro = false) => {
+  if (!def.inc) return 0;
+  if (!micro) return def.inc;
+  return def.kind === 'dumbbell' ? def.inc : def.lower ? 5 : 2.5;
+};
+const minLoad = def => ({ barbell: 45, dumbbell: 5, stack: 5, machine: 0, weighted: 0, bodyweight: 0 })[def.kind] ?? 0;
 const missedBottom = (s, def) => s.sets.some(x => x.reps < def.min);
 
-/* Today's prescription for an exercise.
-   - All sets at the top of the range → add weight (+5 upper body, +10 squat/RDL), reps reset to the bottom.
-   - All sets in range but not all at the top → same weight, one more rep than last time.
-   - Any set below the range → same weight and rep target; two sessions in a row → suggest −10%. */
-export function prescribe(def, sessions) {
-  if (!sessions.length) return { firstTime: true, sets: def.sets, reps: def.min, suggestions: def.start || [] };
+/* Today's load for an exercise, from its own history.
+   - First time → a light starter load; you rate the top set (easy / right / too hard).
+   - Rated easy last time → two steps up. Rated too hard → about 10% down.
+   - All sets at the top of the range → add one step (+5 upper, +10 lower), reps back to the bottom.
+   - All sets in range, not all at the top → same weight, one more rep.
+   - Missed the bottom of the range → same weight. Missed twice in a row at that weight → drop 10% and rebuild. */
+export function prescribe(def, sessions, { micro = false } = {}) {
+  const step = stepOf(def, micro);
+  const sign = def.assist ? -1 : 1;
+  if (!sessions.length) return { firstTime: true, sets: def.sets, reps: def.min, weight: def.kind === 'bodyweight' ? 0 : def.start ?? 0, rule: 'start' };
   const last = sessions[sessions.length - 1];
   const w = last.weight;
-  const step = def.assist ? -def.inc : def.inc;
   const base = { sets: def.sets, last, fromAlias: last.alias };
-  if (def.kind === 'bodyweight') return { ...base, weight: 0, reps: def.min, rule: 'bodyweight' };
-  if (last.sets.every(s => s.reps >= def.max)) {
-    return { ...base, weight: Math.max(0, w + step), reps: def.min, rule: 'add' };
+  if (def.kind === 'bodyweight') {
+    const fewest = Math.min(...last.sets.map(s => s.reps));
+    return { ...base, weight: 0, reps: Math.min(def.max, Math.max(def.min, fewest + (fewest >= def.min ? 1 : 0))), rule: 'bodyweight' };
   }
+  if (last.rating === 'easy') return { ...base, weight: Math.max(minLoad(def), w + sign * 2 * step), reps: def.min, rule: 'easy' };
+  if (last.rating === 'hard') {
+    const down = def.assist ? roundTo(w * 1.1, 5) : Math.max(minLoad(def), roundTo(w * 0.9, step || 5));
+    return { ...base, weight: down === w && !def.assist ? Math.max(minLoad(def), w - step) : down, reps: def.min, rule: 'hard' };
+  }
+  if (last.sets.every(s => s.reps >= def.max)) return { ...base, weight: Math.max(minLoad(def), w + sign * step), reps: def.min, rule: 'add' };
   if (!missedBottom(last, def)) {
     const fewest = Math.min(...last.sets.map(s => s.reps));
     return { ...base, weight: w, reps: Math.min(def.max, fewest + 1), rule: 'rep' };
   }
   const prev = sessions[sessions.length - 2];
-  const reps = last.target?.reps || def.min;
   const twice = prev && prev.weight === w && missedBottom(prev, def);
-  const drop = def.assist ? round5(w * 1.1) : round5(w * 0.9);
-  return { ...base, weight: w, reps, rule: 'hold', suggestDrop: twice && drop !== w ? drop : null };
+  if (twice) {
+    const drop = def.assist ? round5(w * 1.1) : Math.max(minLoad(def), roundTo(w * 0.9, step || 5));
+    if (drop !== w) return { ...base, weight: drop, reps: def.min, rule: 'drop', from: w };
+  }
+  return { ...base, weight: w, reps: last.target?.reps || def.min, rule: 'hold' };
 }
 
-export const repsText = sets => sets.map(s => s.reps).join(', ');
-export function progressionLine(def, p) {
-  const unit = def.kind === 'dumbbell' ? ' lb each' : ' lb';
-  if (p.firstTime) return { last: 'First time on this exercise', today: `Pick a starting weight — start light (${def.sets} × ${def.min}–${def.max}).` };
-  const l = p.last;
-  const lastW = def.kind === 'bodyweight' ? 'Bodyweight' : `${l.weight}${unit}`;
-  const lastName = p.fromAlias ? ` (${l.name})` : '';
-  const todayW = def.kind === 'bodyweight' ? 'Bodyweight' : `${p.weight}${unit}`;
-  return { last: `Last time${lastName}: ${lastW} × ${repsText(l.sets)}`, today: `Today: ${todayW} × ${p.reps}` };
+// "Wiped" readiness: about 10% lighter, rounded to the exercise's step.
+export const wipedLoad = (def, w, micro = false) => {
+  if (!w || def.kind === 'bodyweight') return w;
+  if (def.assist) return roundTo(w * 1.1, 5);
+  const unit = micro && !def.lower && def.kind !== 'dumbbell' ? 2.5 : 5;
+  const down = roundTo(w * 0.9, unit);
+  return Math.max(minLoad(def), down < w ? down : w - unit);
+};
+// Two ramp-up sets before the first heavy compound: ~50% × 8, ~75% × 4.
+export function rampSets(def, w) {
+  if (!w || def.kind === 'bodyweight' || def.kind === 'weighted' || def.assist) return [];
+  const floor = minLoad(def);
+  return [{ reps: 8, weight: Math.max(floor, round5(w * 0.5)) }, { reps: 4, weight: Math.max(floor, round5(w * 0.75)) }];
 }
-export const ruleText = (def, p) => p.firstTime ? '' : {
+
+export const unitOf = def => def.kind === 'dumbbell' ? 'lb each' : def.kind === 'machine' ? 'lb plates' : 'lb';
+export const loadText = (def, w) => def.kind === 'bodyweight' ? 'Bodyweight' : def.kind === 'weighted' ? (w ? `Bodyweight + ${w} lb` : 'Bodyweight') : `${w} ${unitOf(def)}`;
+export const repsText = sets => sets.map(s => s.reps).join(', ');
+export const schemeText = def => `${def.sets} × ${def.min === def.max ? def.min : `${def.min}–${def.max}`}${def.perSide ? '/side' : ''}`;
+export function progressionLine(def, p) {
+  if (p.firstTime) return { last: 'First time on this exercise', today: `Today: ${loadText(def, p.weight)} × ${p.reps} — a light start` };
+  const l = p.last;
+  const lastName = p.fromAlias ? ` (${l.name})` : '';
+  return { last: `Last time${lastName}: ${loadText(def, l.weight)} × ${repsText(l.sets)}`, today: `Today: ${loadText(def, p.weight)} × ${p.reps}` };
+}
+export const ruleText = (def, p) => ({
+  start: 'Light on purpose. After your last set, tell the app how it felt and it calibrates from there.',
+  easy: 'You rated it easy last time — two steps up.',
+  hard: 'You rated it too hard last time — about 10% lighter.',
   add: def.assist ? `You hit ${def.max} on every set — less assistance today.` : `You hit ${def.max} on every set — weight goes up.`,
-  rep: `Same weight — aim for one more rep.`,
-  hold: `Same weight and target — you missed ${def.min} on a set last time.`,
+  rep: 'Same weight — aim for one more rep.',
+  hold: `Same weight — you missed ${def.min} on a set last time.`,
+  drop: `Missed ${def.min} two sessions in a row at ${p.from} — down 10% to rebuild.`,
   bodyweight: '',
-}[p.rule];
+}[p.rule] || '');
+
+/* The session list for a plan session: slots (with chosen options) then optional finishers. */
+export function sessionExercises(sessionId, { choice = {}, finishers = [], history = [] } = {}) {
+  const s = SESSIONS[sessionId];
+  const main = s.slots.map(slot => {
+    const id = choice[slot.id] && slot.options.includes(choice[slot.id]) ? choice[slot.id] : rememberedChoice(history, sessionId, slot);
+    return { slot: slot.id, label: slot.label, options: slot.options, def: slotDef(slot, id) };
+  });
+  const fin = (s.finishers || []).filter(id => finishers.includes(id)).slice(0, MAX_FINISHERS)
+    .map(id => ({ slot: `fin:${id}`, label: 'Finisher', options: [id], def: EXERCISES[id], finisher: true }));
+  return [...main, ...fin];
+}
+
+/* The queue: Legs A → Upper → Legs B → Upper. The next session follows the
+   last plan session you did, whenever that was — nothing is ever "missed". */
+export function queueNext(history) {
+  const plan = history.filter(w => sessionIdOf(w)).sort((a, b) => new Date(b.logged_at) - new Date(a.logged_at));
+  const last = plan[0] ? sessionIdOf(plan[0]) : null;
+  if (!last) return { next: 'legsA', last: null };
+  if (last !== 'upper') return { next: 'upper', last: plan[0] };
+  const lastLegs = plan.find(w => sessionIdOf(w) !== 'upper');
+  return { next: lastLegs && sessionIdOf(lastLegs) === 'legsA' ? 'legsB' : 'legsA', last: plan[0] };
+}
+export function upcoming(nextId, count = 4) {
+  // Position in QUEUE: legs A/B are followed by upper, upper by the other legs.
+  const out = [nextId];
+  let legs = nextId === 'upper' ? null : nextId;
+  while (out.length < count) {
+    const prev = out[out.length - 1];
+    if (prev === 'upper') { legs = legs === 'legsA' ? 'legsB' : 'legsA'; out.push(legs); } else out.push('upper');
+  }
+  return out;
+}
+
+const DOW = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const hardCardioTypes = new Set(['game', 'tabata', 'long_interval', 'cross_training', 'sprints']);
+export function hardThisWeek(history, cardioSessions = [], now = new Date()) {
+  const k = weekKeyOf(now);
+  const lifts = history.filter(w => isPlanWorkout(w) && weekKeyOf(w.logged_at) === k).length;
+  const cardio = cardioSessions.filter(c => hardCardioTypes.has(c.workout_type) && weekKeyOf(c.completed_at) === k).length;
+  return lifts + cardio;
+}
+
+/* What today should be. One calendar rule: no heavy legs within 2 days of a
+   game — a legs session swaps for Upper (or Zone 2 if Upper was in the last
+   2 days). A session already done today means nothing else is crammed in. */
+export function todayPlan({ history = [], cardioSessions = [], gameDows = DEFAULT_GAME_DOWS, now = new Date() } = {}) {
+  const { next, last } = queueNext(history);
+  const doneToday = history.filter(w => isPlanWorkout(w) && sameDay(w.logged_at, now));
+  const hard = hardThisWeek(history, cardioSessions, now);
+  const base = { next, queue: upcoming(next), hard };
+  if (doneToday.length) return { ...base, kind: 'done', done: doneToday[0], session: null };
+  const gameIn = [0, 1, 2].find(i => gameDows.includes((now.getDay() + i) % 7));
+  if (SESSIONS[next].lower && gameIn != null) {
+    const gameDay = gameIn === 0 ? 'today' : gameIn === 1 ? 'tomorrow' : DOW[(now.getDay() + gameIn) % 7];
+    const lastUpper = history.filter(w => sessionIdOf(w) === 'upper').sort((a, b) => new Date(b.logged_at) - new Date(a.logged_at))[0];
+    const upperRecent = lastUpper && (startOfDay(now) - startOfDay(lastUpper.logged_at)) / 86400000 <= 2;
+    if (upperRecent) return { ...base, kind: 'conditioning', session: null, reason: `Game ${gameDay} — legs wait, and you did Upper recently. Zone 2 today; ${SESSIONS[next].name} after the game.` };
+    return { ...base, kind: 'lift', session: 'upper', swapped: next, reason: `Game ${gameDay} — legs stay fresh. Upper today; ${SESSIONS[next].name} after the game.` };
+  }
+  if (hard >= 4) return { ...base, kind: 'conditioning', session: null, overload: true, reason: `${hard} hard sessions this week already — Zone 2 today keeps you fresh.` };
+  return { ...base, kind: 'lift', session: next, last };
+}
 
 // Estimated one-rep max (Epley).
 export const e1rm = (weight, reps) => reps <= 1 ? weight : weight * (1 + reps / 30);
@@ -169,56 +370,49 @@ export function liftXP(history) {
   return { xp, level, into: xp - floor, needed: next - floor, progress: (xp - floor) / (next - floor) };
 }
 
-/* Weekly streak: a week counts when both Lift A and Lift B are done (Mon–Sun).
-   Weeks before the shoulder was cleared, or marked "shoulder not cleared", are
-   skipped rather than breaking the streak. The current week can't break it. */
-export function liftStreak(history, { clearedAt = null, pausedWeeks = [] } = {}, now = new Date()) {
-  const done = new Map();
-  for (const w of history.filter(isPlanWorkout)) {
-    const k = weekKeyOf(w.logged_at);
-    done.set(k, new Set([...(done.get(k) || []), w.session_name]));
-  }
-  const complete = k => (done.get(k) || new Set()).size >= 2;
-  const paused = new Set(pausedWeeks);
-  const cleared = clearedAt ? weekStartOf(clearedAt) : null;
-  let streak = 0, best = 0, run = 0;
-  const first = [...done.keys()].sort()[0];
-  if (!first) return { current: 0, best: 0, thisWeek: complete(weekKeyOf(now)) ? 2 : (done.get(weekKeyOf(now)) || new Set()).size };
-  for (let d = new Date(`${first}T00:00:00`); d <= weekStartOf(now); d.setDate(d.getDate() + 7)) {
-    const k = weekKeyOf(d), isNow = k === weekKeyOf(now);
-    const neutral = paused.has(k) || (cleared && d < cleared);
-    if (complete(k)) { run++; best = Math.max(best, run); }
-    else if (!neutral && !isNow) run = 0;
-  }
-  streak = run;
-  return { current: streak, best, thisWeek: (done.get(weekKeyOf(now)) || new Set()).size };
+/* Active weeks: weeks with at least two plan sessions. A running total that
+   only ever grows — a busy or sick week never "breaks" anything. */
+export function liftStreak(history, _options = {}, now = new Date()) {
+  const perWeek = new Map();
+  for (const w of history.filter(isPlanWorkout)) { const k = weekKeyOf(w.logged_at); perWeek.set(k, (perWeek.get(k) || 0) + 1); }
+  const active = [...perWeek.values()].filter(n => n >= 2).length;
+  return { activeWeeks: active, best: active, current: active, thisWeek: perWeek.get(weekKeyOf(now)) || 0 };
 }
+
+const SQUAT_IDS = ['squat', 'ssb', 'hack', 'smithsquat'];
+const PRESS_IDS = ['bench', 'floorpress', 'inclinebb', 'closegrip'];
+const HINGE_IDS = ['rdl', 'trapbar'];
+const bestOf = (b, ids, field) => Math.max(0, ...ids.map(id => (b[id] ? b[id][field] : 0)));
 
 export function liftBadges(history, streak) {
   const plan = history.filter(isPlanWorkout).length;
   const b = bests(history);
   const prs = personalRecords(history).length;
-  const top = id => (b[id] ? b[id].weight : 0);
+  const squat = bestOf(b, SQUAT_IDS, 'weight'), press = bestOf(b, PRESS_IDS, 'weight'), hinge = bestOf(b, HINGE_IDS, 'weight');
   return [
-    { id: 'lift1', emoji: '🏋️', name: 'First lift', desc: 'Finish your first plan workout', goal: 1, value: plan },
-    { id: 'lift10', emoji: '🔟', name: 'Ten in the books', desc: 'Finish 10 plan workouts', goal: 10, value: plan },
-    { id: 'lift25', emoji: '💯', name: 'Regular', desc: 'Finish 25 plan workouts', goal: 25, value: plan },
+    { id: 'lift1', emoji: '🏋️', name: 'First lift', desc: 'Finish your first plan session', goal: 1, value: plan },
+    { id: 'lift10', emoji: '🔟', name: 'Ten in the books', desc: 'Finish 10 plan sessions', goal: 10, value: plan },
+    { id: 'lift25', emoji: '💯', name: 'Regular', desc: 'Finish 25 plan sessions', goal: 25, value: plan },
     { id: 'pr1', emoji: '⭐', name: 'First PR', desc: 'Set a personal record', goal: 1, value: prs },
-    { id: 'squat135', emoji: '🦵', name: 'Squat 135', desc: 'Squat a plate (135 lb)', goal: 135, value: top('squat') },
-    { id: 'squat185', emoji: '🦵', name: 'Squat 185', desc: 'Squat 185 lb', goal: 185, value: top('squat') },
-    { id: 'squat225', emoji: '🔥', name: 'Squat 225', desc: 'Squat two plates (225 lb)', goal: 225, value: top('squat') },
-    { id: 'bench135', emoji: '💪', name: 'Bench 135', desc: 'Bench a plate (135 lb)', goal: 135, value: top('bench') },
-    { id: 'bench185', emoji: '💪', name: 'Bench 185', desc: 'Bench 185 lb', goal: 185, value: top('bench') },
-    { id: 'dead225', emoji: '🏗️', name: 'Deadlift 225', desc: 'Romanian deadlift 225 lb', goal: 225, value: top('rdl') },
-    { id: 'streak4', emoji: '📅', name: '4-week streak', desc: 'Both lift days, four weeks running', goal: 4, value: streak ? streak.best : 0 },
+    { id: 'squat135', emoji: '🦵', name: 'Squat 135', desc: '135 lb on any squat pattern (barbell, safety bar, hack or Smith)', goal: 135, value: squat },
+    { id: 'squat185', emoji: '🦵', name: 'Squat 185', desc: '185 lb on any squat pattern', goal: 185, value: squat },
+    { id: 'squat225', emoji: '🔥', name: 'Squat 225', desc: '225 lb on any squat pattern', goal: 225, value: squat },
+    { id: 'bench135', emoji: '💪', name: 'Press 135', desc: 'Bench or floor press 135 lb', goal: 135, value: press },
+    { id: 'bench185', emoji: '💪', name: 'Press 185', desc: 'Bench or floor press 185 lb', goal: 185, value: press },
+    { id: 'dead225', emoji: '🏗️', name: 'Hinge 225', desc: 'Romanian or trap-bar deadlift 225 lb', goal: 225, value: hinge },
+    { id: 'streak4', emoji: '📅', name: '4 active weeks', desc: 'Four weeks with 2+ sessions (they don’t need to be in a row)', goal: 4, value: streak ? streak.activeWeeks || 0 : 0 },
   ].map(a => ({ ...a, unlocked: a.value >= a.goal, progress: Math.min(1, a.value / a.goal) }));
 }
 
-// Strength score: best estimated 1RMs of squat + bench + Romanian deadlift.
+// Strength score: best estimated 1RMs of a squat pattern + a barbell press + a hinge.
 export function strengthScore(history) {
   const b = bests(history);
-  const parts = ['squat', 'bench', 'rdl'].map(id => ({ id, name: EXERCISES[id].name, e1rm: b[id] ? b[id].e1rm : 0 }));
-  return { score: parts.reduce((n, p) => n + p.e1rm, 0), parts };
+  const parts = [
+    { id: 'squat', name: 'Squat', e1rm: bestOf(b, SQUAT_IDS, 'e1rm') },
+    { id: 'press', name: 'Press', e1rm: bestOf(b, PRESS_IDS, 'e1rm') },
+    { id: 'hinge', name: 'Hinge', e1rm: bestOf(b, HINGE_IDS, 'e1rm') },
+  ];
+  return { score: parts.reduce((n, p) => n + p.e1rm, 0), parts, squat: parts[0].e1rm };
 }
 
 /* "Rim grab → Dunk" meter (motivational, not a prediction). 60% from squat
@@ -254,15 +448,17 @@ export function weeklyVolume(history, weeks = 8, now = new Date()) {
   return out;
 }
 
-// Turn a finished in-app workout into a `workouts` row payload.
-export function workoutPayload(workoutId, entries, when = new Date()) {
-  const exercises = entries.map(({ def, sets, target }) => {
+// Turn a finished in-app session into a `workouts` row payload.
+export function workoutPayload(sessionId, entries, when = new Date()) {
+  const exercises = entries.map(({ def, sets, target, slot, rating }) => {
     const done = sets.filter(s => s.done && s.reps > 0).map(s => ({ reps: Number(s.reps), weight: Number(s.weight) || 0 }));
     if (!done.length) return null;
     const hands = def.kind === 'dumbbell' ? 2 : 1;
     const volume = def.assist || def.kind === 'bodyweight' ? 0 : done.reduce((n, s) => n + s.weight * s.reps * hands, 0);
-    return { name: def.name, kind: def.kind, sets: done.length, reps: done.map(s => s.reps).join(','), weight: Math.max(...done.map(s => s.weight)),
-      set_details: done, volume, target: target ? { weight: target.weight, reps: target.reps, min: def.min, max: def.max } : { min: def.min, max: def.max } };
+    return { name: def.name, kind: def.kind, ...(slot ? { slot } : {}), sets: done.length, reps: done.map(s => s.reps).join(','), weight: Math.max(...done.map(s => s.weight)),
+      set_details: done, volume, target: target ? { weight: target.weight, reps: target.reps, min: def.min, max: def.max } : { min: def.min, max: def.max },
+      ...(rating ? { rating } : {}) };
   }).filter(Boolean);
-  return { session_name: PLAN_SESSION[workoutId], color: '#E0451A', total_volume: exercises.reduce((n, e) => n + e.volume, 0), exercises, logged_at: when.toISOString() };
+  const name = SESSIONS[sessionId] ? SESSIONS[sessionId].name : PLAN_SESSION[sessionId] || sessionId;
+  return { session_name: name, color: '#E0451A', total_volume: exercises.reduce((n, e) => n + e.volume, 0), exercises, logged_at: when.toISOString() };
 }

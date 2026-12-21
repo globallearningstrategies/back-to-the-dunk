@@ -538,7 +538,7 @@ export function recommend(allSessions, refDate, constraints = {}) {
   const cl = Math.min(targetLI, off); targetLI -= cl; off -= cl;
   const owedLI = Math.max(0, targetLI - done.long_interval);
   const owedTab = Math.max(0, targetTab - done.tabata);
-  // Lifting follows the fixed A/B plan (lifting.js), not this recommender.
+  // Lifting follows the session queue (lifting.js), not this recommender.
   const owedLift = 0;
   const canRampHard = band !== "restart" && band !== "fresh" && !(band === "ease" && daysSinceHard >= RECOVERY.reentryTabataAfterDays);
 
@@ -624,10 +624,10 @@ export function recommend(allSessions, refDate, constraints = {}) {
     return openDay(`This week is ${Math.round((1 - easyShare) * 100)}% hard minutes so far.`, SCI.brisk, "Zone 2 restores the 80/20 balance. ");
   }
   if (primary === "tabata") {
-    // Keep conditioning recommendations focused; lifting follows the A/B plan.
+    // Keep conditioning recommendations focused; lifting follows the session queue.
     return mk("train", [{ type: "tabata" }], `Tabata owed (${done.tabata}/${targetTab}) and you're recovered — quick and hard.`, SCI.tabata);
   }
-  // No lifting recommendation here: lifting follows the A/B plan.
+  // No lifting recommendation here: lifting follows the session queue.
   // Everything's met → recovery day.
   if (done.game > 0) return openDay("A game in the last 7 days already counts toward your hard sessions.", SCI.gameCovered);
   return openDay("Weekly conditioning targets met.", SCI.targetsMet);

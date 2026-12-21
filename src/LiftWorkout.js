@@ -1,33 +1,40 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState, useRef } from 'react';
 import { beep, vibrate } from './model';
 import { WeightVisual } from './plates';
-import { EXERCISES, WORKOUTS, FINISHERS, XP, exerciseHistory, prescribe, progressionLine, ruleText, workoutPayload, templateFor } from './lifting';
+import { EXERCISES, SESSIONS, MAX_FINISHERS, XP, exerciseHistory, prescribe, progressionLine, ruleText, workoutPayload,
+  sessionExercises, slotDef, wipedLoad, rampSets, unitOf, loadText, schemeText, stepOf } from './lifting';
 
-/* The A/B lifting plan in the gym: one exercise per screen, the prescription
-   at the top ("Last time → Today"), today's weight with ±5 and a plate
-   drawing, big one-tap Done per set, and a rest timer after each set.
-   Progress lives in the persisted workout draft (draft.flow), so a refresh or
-   losing signal never loses sets; saving goes through the offline outbox. */
+/* A plan session in the gym: one exercise per screen, the prescription at the
+   top ("Last time → Today"), today's weight with ± and a plate drawing, big
+   one-tap Done per set, and that exercise's own rest timer after each set.
+   Swaps stay inside the slot (same movement pattern). Progress lives in the
+   persisted workout draft (draft.flow), so a refresh or losing signal never
+   loses sets; saving goes through the offline outbox. */
 
-const MIN_WEIGHT = { barbell: 45, dumbbell: 5, stack: 5, bodyweight: 0 };
-const unitOf = def => def.kind === 'dumbbell' ? 'lb each' : 'lb';
+const MIN_WEIGHT = { barbell: 45, dumbbell: 5, stack: 5, machine: 0, weighted: 0, bodyweight: 0 };
+const READINESS = [['fresh', 'Fresh'], ['normal', 'Normal'], ['wiped', 'Wiped']];
+const visualKind = def => def.kind === 'machine' ? 'barbell' : def.kind === 'weighted' ? 'bodyweight' : def.kind;
 
-export function exercisesFor(workoutId, flow = {}) {
-  const w = WORKOUTS[workoutId];
-  const main = w.main.map(m => ({ slot: m.id, def: EXERCISES[(flow.choice || {})[m.id] || m.id], swaps: m.swaps || [] }));
-  const fin = FINISHERS.filter(id => (flow.finishers || {})[id]).map(id => ({ slot: id, def: EXERCISES[id], swaps: [], finisher: true }));
-  return [...main, ...fin];
+export function exercisesFor(flow, history = []) {
+  return sessionExercises(flow.session, { choice: flow.choice || {}, finishers: flow.readiness === 'wiped' ? [] : (flow.finishers || []), history });
 }
 
-function freshEntry(def, history) {
-  const p = prescribe(def, exerciseHistory(history, def));
-  const weight = def.kind === 'bodyweight' ? 0 : p.firstTime ? null : p.weight;
-  return { weight, target: p.firstTime ? null : { weight: p.weight, reps: p.reps }, sets: Array.from({ length: p.sets || def.sets }, () => ({ reps: p.reps || def.min, done: false })) };
+export function todaysLoad(def, history, { readiness = 'normal', micro = false } = {}) {
+  const p = prescribe(def, exerciseHistory(history, def), { micro });
+  const weight = readiness === 'wiped' ? wipedLoad(def, p.weight, micro) : p.weight;
+  return { p, weight };
 }
 
-export function startFlow(workoutId, history, options = {}) {
-  const flow = { active: true, mode: 'plan', workout: workoutId, index: 0, finishers: options.finishers || {}, choice: options.choice || {}, entries: {}, startedAt: Date.now() };
-  for (const x of exercisesFor(workoutId, flow)) flow.entries[x.def.id] = freshEntry(x.def, history);
+function freshEntry(def, history, flow) {
+  const { p, weight } = todaysLoad(def, history, flow);
+  return { weight, firstTime: !!p.firstTime, target: { weight, reps: p.reps }, sets: Array.from({ length: p.sets || def.sets }, () => ({ reps: p.reps || def.min, done: false })) };
+}
+
+export function startFlow(sessionId, history, options = {}) {
+  const flow = { active: true, mode: 'plan', session: sessionId, workout: sessionId, index: 0, choice: options.choice || {}, finishers: options.finishers || [],
+    readiness: options.readiness || 'normal', micro: !!options.micro, entries: {}, startedAt: Date.now() };
+  // Lock in today's choices so a later history change can't reshuffle the session.
+  for (const x of exercisesFor(flow, history)) { flow.choice[x.slot] = x.def.id; flow.entries[x.def.id] = freshEntry(x.def, history, flow); }
   return flow;
 }
 
@@ -39,16 +46,19 @@ function Stepper({ label, value, onChange, step = 1, min = 0, max = 100, unit })
   </div>;
 }
 
+const fmtRest = s => s >= 120 ? `${s / 60} min` : `${s} s`;
+
 export function LiftWorkout({ draft, history, onSave, onRest, onExit, busy }) {
   const { flow, setFlow } = draft;
-  const list = exercisesFor(flow.workout, flow);
+  const session = SESSIONS[flow.session];
+  const list = exercisesFor(flow, history);
   const index = Math.min(flow.index || 0, list.length);
   const reviewing = index >= list.length;
   const item = list[Math.min(index, list.length - 1)];
   const def = item.def;
-  const entry = flow.entries[def.id] || freshEntry(def, history);
+  const entry = flow.entries[def.id] || freshEntry(def, history, flow);
   const sessions = useMemo(() => exerciseHistory(history, def), [history, def]);
-  const p = useMemo(() => prescribe(def, sessions), [def, sessions]);
+  const p = useMemo(() => prescribe(def, sessions, { micro: flow.micro }), [def, sessions, flow.micro]);
   const line = progressionLine(def, p);
   const [xpFlash, setXpFlash] = useState(null);
   const [error, setError] = useState('');
@@ -57,11 +67,11 @@ export function LiftWorkout({ draft, history, onSave, onRest, onExit, busy }) {
   const setEntry = next => setFlow({ ...flow, entries: { ...flow.entries, [def.id]: next } });
   const go = i => { setFlow({ ...flow, index: i }); window.scrollTo({ top: 0, behavior: 'auto' }); };
   const weight = entry.weight;
-  const setWeight = w => setEntry({ ...entry, weight: Math.max(MIN_WEIGHT[def.kind], w) });
+  const step = stepOf(def, flow.micro) || 5;
+  const setWeight = w => setEntry({ ...entry, weight: Math.max(MIN_WEIGHT[def.kind] ?? 0, w) });
   const swapTo = id => {
-    const nextChoice = { ...(flow.choice || {}), [item.slot]: id };
-    const nextDef = EXERCISES[id];
-    setFlow({ ...flow, choice: nextChoice, entries: { ...flow.entries, [id]: flow.entries[id] || freshEntry(nextDef, history) } });
+    const nextDef = slotDef(session.slots.find(s => s.id === item.slot), id);
+    setFlow({ ...flow, choice: { ...(flow.choice || {}), [item.slot]: id }, entries: { ...flow.entries, [id]: flow.entries[id] || freshEntry(nextDef, history, flow) } });
   };
   const toggleSet = i => {
     const sets = entry.sets.map((s, j) => j === i ? { ...s, done: !s.done, weight: weight || 0 } : s);
@@ -71,28 +81,30 @@ export function LiftWorkout({ draft, history, onSave, onRest, onExit, busy }) {
       const gained = XP.set + (sets[i].reps >= def.max && def.kind !== 'bodyweight' ? XP.top : 0);
       setXpFlash({ i, xp: gained, top: gained > XP.set, at: Date.now() });
       const lastSetOfWorkout = index === list.length - 1 && sets.every(s => s.done);
-      if (onRest && !lastSetOfWorkout) onRest();
+      if (onRest && !lastSetOfWorkout) onRest(def.rest);
     }
   };
   const setReps = (i, reps) => setEntry({ ...entry, sets: entry.sets.map((s, j) => j === i ? { ...s, reps } : s) });
   const addSet = () => setEntry({ ...entry, sets: [...entry.sets, { reps: entry.sets[entry.sets.length - 1]?.reps || def.min, done: false }] });
   useEffect(() => { if (!xpFlash) return; const t = setTimeout(() => setXpFlash(null), 1400); return () => clearTimeout(t); }, [xpFlash]);
 
-  const entries = list.map(x => ({ def: x.def, target: (flow.entries[x.def.id] || {}).target, sets: ((flow.entries[x.def.id] || {}).sets || []).map(s => ({ ...s, weight: s.weight ?? (flow.entries[x.def.id] || {}).weight })) }));
+  const entries = list.map(x => { const e = flow.entries[x.def.id] || {}; return { def: x.def, slot: x.slot.startsWith('fin:') ? 'finisher' : x.slot, target: e.target, rating: e.rating, sets: (e.sets || []).map(s => ({ ...s, weight: s.weight ?? e.weight })) }; });
   const doneSets = entries.reduce((n, e) => n + e.sets.filter(s => s.done).length, 0);
+  const allDone = entry.sets.length > 0 && entry.sets.every(s => s.done);
+  const ramp = index === 0 && !item.finisher ? rampSets(def, weight) : [];
   const save = async () => {
     const date = when ? new Date(when) : new Date();
     if (!Number.isFinite(date.getTime()) || date > new Date()) { setError('Choose a date and time that has already happened.'); return; }
-    const payload = workoutPayload(flow.workout, entries, date);
-    if (!payload.exercises.length) { setError('Finish at least one set to save this workout.'); return; }
+    const payload = workoutPayload(flow.session, entries, date);
+    if (!payload.exercises.length) { setError('Finish at least one set to save this session.'); return; }
     setError('');
     await onSave(payload);
   };
 
-  return <section className="lift" aria-label={`${WORKOUTS[flow.workout].name} in progress`}>
+  return <section className="lift" aria-label={`${session.name} in progress`}>
     <div className="lift-top">
       <button className="engine-link" onClick={onExit}>Pause</button>
-      <span className="engine-label">{WORKOUTS[flow.workout].name}</span>
+      <span className="engine-label">{session.name}{flow.readiness === 'wiped' ? ' · wiped −10%' : ''}</span>
       <span className="engine-muted">{reviewing ? 'Review' : `${index + 1} / ${list.length}`}</span>
     </div>
     <div className="lift-dots" aria-hidden="true">{list.map((x, i) => {
@@ -104,7 +116,7 @@ export function LiftWorkout({ draft, history, onSave, onRest, onExit, busy }) {
     {reviewing ? <div className="engine-card">
       <h2>Nice work.</h2>
       <p className="engine-muted">{doneSets} {doneSets === 1 ? 'set' : 'sets'} done. Only finished sets are saved.</p>
-      {entries.map(e => { const d = e.sets.filter(s => s.done); return <div className="engine-row lift-review" key={e.def.id}><strong>{e.def.name}</strong><span className="engine-muted">{d.length ? `${d.length} × ${d.map(s => s.reps).join(', ')}${e.def.kind === 'bodyweight' ? '' : ` @ ${Math.max(...d.map(s => s.weight || 0))} ${unitOf(e.def)}`}` : 'skipped'}</span></div>; })}
+      {entries.map(e => { const d = e.sets.filter(s => s.done); return <div className="engine-row lift-review" key={e.def.id}><strong>{e.def.name}</strong><span className="engine-muted">{d.length ? `${d.length} × ${d.map(s => s.reps).join(', ')}${e.def.kind === 'bodyweight' ? '' : ` @ ${loadText(e.def, Math.max(...d.map(s => s.weight || 0)))}`}` : 'skipped'}</span></div>; })}
       <details className="engine-details"><summary>Change date</summary>
         <label className="engine-field">When<input aria-label="Workout date" type="datetime-local" value={when || ''} onChange={e => setWhen(e.target.value)}/></label>
       </details>
@@ -112,44 +124,43 @@ export function LiftWorkout({ draft, history, onSave, onRest, onExit, busy }) {
       <button className="engine-button primary lift-big" disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save workout'}</button>
       <button className="engine-link" style={{ width: '100%' }} onClick={() => go(list.length - 1)}>Back to last exercise</button>
     </div> : <>
+      <span className="engine-label lift-slot">{item.label}</span>
       <h1 className="lift-name">{def.name}</h1>
-      <p className="engine-muted lift-scheme">{entry.sets.length} sets × {def.min === def.max ? def.min : `${def.min}–${def.max}`} reps{item.finisher ? ' · finisher' : ''}</p>
-      {item.swaps.length > 0 && <div className="engine-chips lift-swaps" role="group" aria-label="Exercise choice">
-        {[item.slot, ...item.swaps].map(id => <button key={id} className="engine-chip" aria-pressed={def.id === id} onClick={() => swapTo(id)}>{EXERCISES[id].name}</button>)}
+      <p className="engine-muted lift-scheme">{entry.sets.length} sets × {def.min === def.max ? def.min : `${def.min}–${def.max}`} reps{def.perSide ? ' per side' : ''} · rest {fmtRest(def.rest)}{item.finisher ? ' · optional finisher' : ''}</p>
+      <p className="lift-effort">{def.effort}{def.note ? <span className="engine-muted"> {def.note}</span> : null}</p>
+      {item.options.length > 1 && <div className="engine-chips lift-swaps" role="group" aria-label="Swap within this slot">
+        {item.options.map(id => <button key={id} className="engine-chip" aria-pressed={def.id === id} onClick={() => swapTo(id)}>{EXERCISES[id].name}</button>)}
       </div>}
 
       <div className="lift-prescription" aria-label="Today's prescription">
         <div className="lift-last">{line.last}</div>
-        <div className="lift-today">→ {line.today}</div>
+        <div className="lift-today">→ {line.today}{flow.readiness === 'wiped' && weight !== p.weight && def.kind !== 'bodyweight' ? ` · wiped: ${loadText(def, weight)}` : ''}</div>
         {ruleText(def, p) && <div className="engine-muted">{ruleText(def, p)}</div>}
       </div>
 
-      {p.suggestDrop && !entry.dropDecision && <div className="lift-drop" role="group" aria-label="Weight drop suggestion">
-        <p>You missed {def.min} reps two sessions in a row at {p.weight} {unitOf(def)}. Drop 10% to {p.suggestDrop} {unitOf(def)} and build back up?</p>
-        <div className="engine-actions">
-          <button className="engine-button primary" onClick={() => setEntry({ ...entry, weight: p.suggestDrop, dropDecision: 'drop', target: { weight: p.suggestDrop, reps: def.min }, sets: entry.sets.map(s => ({ ...s, reps: def.min })) })}>Drop to {p.suggestDrop}</button>
-          <button className="engine-button" onClick={() => setEntry({ ...entry, dropDecision: 'keep' })}>Keep {p.weight}</button>
-        </div>
-      </div>}
+      {ramp.length > 0 && <p className="lift-ramp"><strong>Warm up first:</strong> {ramp.map(r => `${r.reps} × ${loadText(def, r.weight)}`).join(', then ')}. Not logged.</p>}
 
-      {def.kind !== 'bodyweight' && (weight == null ? <div className="lift-first">
-        <p><strong>Pick a starting weight.</strong> Start light — you can add weight next time.</p>
-        <div className="engine-actions">{(def.start || []).map(w => <button key={w} className="engine-button" onClick={() => setWeight(w)}>{w} {unitOf(def)}</button>)}</div>
-      </div> : <>
+      {def.kind !== 'bodyweight' && <>
         <div className="lift-weight">
-          <Stepper label="Today's weight" value={weight} step={5} min={MIN_WEIGHT[def.kind]} max={1000} unit={unitOf(def)} onChange={setWeight}/>
+          <Stepper label="Today's weight" value={weight ?? 0} step={step} min={MIN_WEIGHT[def.kind] ?? 0} max={1000} unit={def.kind === 'weighted' ? 'lb added' : unitOf(def)} onChange={setWeight}/>
           {entry.target && weight !== entry.target.weight && <button className="engine-link" onClick={() => setWeight(entry.target.weight)}>Reset to {entry.target.weight}</button>}
         </div>
-        <WeightVisual kind={def.kind} weight={weight}/>
-      </>)}
+        {def.kind === 'weighted' || def.oneEnd ? <p className="plate-bodyweight">{def.oneEnd ? `${weight} lb of plates on the bar end` : loadText(def, weight)}</p> : <WeightVisual kind={visualKind(def)} weight={weight} bar={def.kind === 'machine' ? 0 : undefined}/>}
+      </>}
 
       <div className="lift-sets">{entry.sets.map((s, i) => <div className={`lift-set${s.done ? ' done' : ''}`} key={i}>
         <span className="lift-set-n">Set {i + 1}</span>
         <Stepper label={`Set ${i + 1} reps`} value={s.reps} min={0} max={50} unit="reps" onChange={r => setReps(i, r)}/>
-        <button className="lift-done" aria-pressed={!!s.done} aria-label={`${s.done ? 'Undo' : 'Done'} set ${i + 1}`} disabled={def.kind !== 'bodyweight' && weight == null} onClick={() => toggleSet(i)}>{s.done ? '✓' : 'Done'}</button>
+        <button className="lift-done" aria-pressed={!!s.done} aria-label={`${s.done ? 'Undo' : 'Done'} set ${i + 1}`} onClick={() => toggleSet(i)}>{s.done ? '✓' : 'Done'}</button>
         {xpFlash && xpFlash.i === i && <span className="lift-xp" key={xpFlash.at}>+{xpFlash.xp} XP{xpFlash.top ? ' · top of range!' : ''}</span>}
       </div>)}</div>
       <button className="engine-link" onClick={addSet}>+ Add a set</button>
+
+      {entry.firstTime && def.kind !== 'bodyweight' && allDone && <div className="lift-rate" role="group" aria-label="How did the top set feel">
+        <p><strong>How did that last set feel?</strong> The app sets your next load from this.</p>
+        <div className="engine-chips">{[['easy', 'Easy'], ['right', 'Right'], ['hard', 'Too hard']].map(([k, t]) =>
+          <button key={k} className="engine-chip" aria-pressed={entry.rating === k} onClick={() => setEntry({ ...entry, rating: k })}>{t}</button>)}</div>
+      </div>}
 
       <div className="lift-nav">
         <button className="engine-button lift-big" disabled={index === 0} onClick={() => go(index - 1)}>‹ Back</button>
@@ -187,34 +198,63 @@ export function LiftRestTimer({ seconds, startedAt, onClose, onAdjust }) {
   </div>;
 }
 
-/* Start / preview card for the Train tab. Locked (browse only) until the
-   shoulder is cleared in Settings. */
-export function LiftPlanCard({ history, shoulderCleared, onStart, resumeWorkout, onResume, onSettings }) {
-  const today = templateFor(new Date());
-  const [workout, setWorkout] = useState(today && today.kind === 'lift' ? today.workout : 'A');
-  const [finishers, setFinishers] = useState({});
-  const w = WORKOUTS[workout];
-  const list = exercisesFor(workout, { finishers });
-  return <section className="engine-card lift-plan" aria-label="Lifting plan">
-    <div className="engine-row"><span className="engine-label">Lifting plan · Mon A · Fri B</span>{!shoulderCleared && <span className="lift-lock">🔒 Preview</span>}</div>
-    <div className="engine-chips" role="group" aria-label="Workout">
-      {['A', 'B'].map(id => <button key={id} className="engine-chip" aria-pressed={workout === id} onClick={() => setWorkout(id)}>{WORKOUTS[id].name} · {WORKOUTS[id].day}</button>)}
-    </div>
-    {list.map(x => {
-      const p = prescribe(x.def, exerciseHistory(history, x.def));
-      const line = progressionLine(x.def, p);
-      return <div className="lift-preview" key={x.def.id}>
-        <div><strong>{x.def.name}</strong><span className="engine-muted"> · {x.def.sets} × {x.def.min === x.def.max ? x.def.min : `${x.def.min}–${x.def.max}`}</span></div>
-        <div className="engine-muted">{p.firstTime ? 'First time — pick a light starting weight' : line.today.replace('Today: ', 'Next: ')}</div>
-        {x.swaps.map(id => <div className="engine-muted" key={id}>Swap: {EXERCISES[id].name}{EXERCISES[id].needsShoulder && !shoulderCleared ? ' (available once your shoulder is cleared)' : ''}</div>)}
-      </div>;
+/* Today's session as a list: every exercise in order with its load and
+   "last time", the warm-up, readiness, and one Start button. Used on Today
+   and on the Train tab (where you can also pick another session and
+   options per slot before starting). */
+export function SessionPreview({ sessionId, history, readiness = 'normal', micro = false, choice = {}, finishers = [], onChoice }) {
+  const s = SESSIONS[sessionId];
+  const list = sessionExercises(sessionId, { choice, finishers: readiness === 'wiped' ? [] : finishers, history });
+  return <ol className="lift-list">
+    {list.map((x, i) => {
+      const { p, weight } = todaysLoad(x.def, history, { readiness, micro });
+      const ramp = i === 0 ? rampSets(x.def, weight) : [];
+      return <li className="lift-preview" key={x.slot}>
+        <div className="lift-preview-head"><strong>{x.def.name}</strong><span className="engine-muted"> · {schemeText(x.def)}</span></div>
+        <div className="lift-preview-load">{loadText(x.def, weight)}{p.firstTime ? ' · first time, light start' : ''}</div>
+        {!p.firstTime && <div className="engine-muted">Last time: {loadText(x.def, p.last.weight)} × {p.last.sets.map(z => z.reps).join(', ')}</div>}
+        {ramp.length > 0 && <div className="engine-muted">Warm-up: {ramp.map(r => `${r.reps} × ${r.weight}`).join(', ')}</div>}
+        {onChoice && x.options.length > 1 && <label className="lift-option">Option<select aria-label={`${x.label} option`} value={x.def.id} onChange={e => onChoice(x.slot, e.target.value)}>
+          {x.options.map(id => <option key={id} value={id}>{EXERCISES[id].name}</option>)}</select></label>}
+      </li>;
     })}
-    <div className="lift-finishers">
-      <span className="engine-label">Optional finishers</span>
-      {FINISHERS.map(id => <label key={id} className="lift-toggle"><input type="checkbox" checked={!!finishers[id]} onChange={e => setFinishers({ ...finishers, [id]: e.target.checked })}/> {EXERCISES[id].name} {EXERCISES[id].sets}×{EXERCISES[id].min}</label>)}
+    {s.superset && <li className="engine-muted lift-tip">{s.superset}</li>}
+  </ol>;
+}
+
+export function ReadinessPicker({ value = 'normal', onChange }) {
+  return <div className="lift-ready" role="group" aria-label="How do you feel today">
+    <span className="engine-muted">How do you feel?</span>
+    <div className="engine-chips">{READINESS.map(([k, t]) => <button key={k} className="engine-chip" aria-pressed={value === k} onClick={() => onChange(k)}>{t}</button>)}</div>
+    {value === 'wiped' && <span className="engine-muted">Loads about 10% lighter; finishers skipped.</span>}
+  </div>;
+}
+
+/* Train tab card: next session by default, any session on request. */
+export function LiftPlanCard({ history, nextSession = 'legsA', micro = false, onStart, resumeSession, onResume }) {
+  const [sessionId, setSessionId] = useState(nextSession);
+  const lastNext = useRef(nextSession);
+  useEffect(() => { if (lastNext.current !== nextSession) { lastNext.current = nextSession; setSessionId(nextSession); } }, [nextSession]);
+  const [readiness, setReadiness] = useState('normal');
+  const [choice, setChoice] = useState({});
+  const [finishers, setFinishers] = useState([]);
+  const s = SESSIONS[sessionId];
+  const toggleFin = (id, on) => setFinishers(on ? [...finishers.filter(x => x !== id), id].slice(-MAX_FINISHERS) : finishers.filter(x => x !== id));
+  return <section className="engine-card lift-plan" aria-label="Lifting plan">
+    <span className="engine-label">Lifting · Legs A → Upper → Legs B → Upper</span>
+    <div className="engine-chips" role="group" aria-label="Session">
+      {['legsA', 'upper', 'legsB'].map(id => <button key={id} className="engine-chip" aria-pressed={sessionId === id} onClick={() => { setSessionId(id); setChoice({}); }}>{SESSIONS[id].name}{id === nextSession ? ' · next' : ''}</button>)}
     </div>
-    {shoulderCleared ? (resumeWorkout ? <button className="engine-button primary lift-big" onClick={onResume}>Resume {WORKOUTS[resumeWorkout].name}</button>
-      : <button className="engine-button primary lift-big" onClick={() => onStart(workout, { finishers })}>Start {w.name}</button>)
-      : <div className="lift-locked"><p><strong>Locked until your shoulder is cleared.</strong> Browse the plan now; turn on “Shoulder cleared” in Settings when you get the OK to lift.</p>{onSettings && <button className="engine-link" onClick={onSettings}>Open Settings</button>}</div>}
+    <h2>{s.title}</h2>
+    <p className="engine-muted">Warm-up: {s.warmup}</p>
+    <ReadinessPicker value={readiness} onChange={setReadiness}/>
+    <SessionPreview sessionId={sessionId} history={history} readiness={readiness} micro={micro} choice={choice} finishers={finishers} onChoice={(slot, id) => setChoice({ ...choice, [slot]: id })}/>
+    {s.finishers && readiness !== 'wiped' && <div className="lift-finishers">
+      <span className="engine-label">Optional finishers · up to {MAX_FINISHERS}, only if time and energy remain</span>
+      {s.finishers.map(id => <label key={id} className="lift-toggle"><input type="checkbox" checked={finishers.includes(id)} onChange={e => toggleFin(id, e.target.checked)}/> {EXERCISES[id].name} {schemeText(EXERCISES[id])}</label>)}
+    </div>}
+    {resumeSession && <button className="engine-button primary lift-big" onClick={onResume}>Resume {SESSIONS[resumeSession].name}</button>}
+    {(!resumeSession || resumeSession !== sessionId) && <button className={`engine-button lift-big${resumeSession ? '' : ' primary'}`} onClick={() => onStart(sessionId, { readiness, choice, finishers })}>Start {s.name}{resumeSession ? ' instead' : ''}</button>}
+    {resumeSession && resumeSession !== sessionId && <p className="engine-muted">Starting {s.name} replaces your paused {SESSIONS[resumeSession].name}. Sets you already finished there aren’t saved until you finish it.</p>}
   </section>;
 }

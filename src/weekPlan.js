@@ -1,83 +1,101 @@
-import React from 'react';
-import { WEEK_TEMPLATE, WORKOUTS, PLAN_SESSION, templateFor, weekStartOf, exerciseHistory, prescribe, EXERCISES } from './lifting';
+import React, { useState } from 'react';
+import { SESSIONS, CONDITIONING, SAMPLE_WEEKS, DEFAULT_GAME_DOWS, DEFAULT_PICKUP_DOWS, todayPlan, isPlanWorkout, weekStartOf } from './lifting';
+import { SessionPreview, ReadinessPicker } from './LiftWorkout';
 
-/* The fixed week: Mon Lift A · Tue Basketball · Wed Rest/easy walk ·
-   Thu Basketball · Fri Lift B · Sat Shabbat · Sun Family/light. */
-const ORDER = [1, 2, 3, 4, 5, 6, 0];
+/* Sequence, not calendar: sessions rotate Legs A → Upper → Legs B → Upper
+   and the next one is simply whatever comes next, whenever you open the app.
+   The only calendar rule is the game-day guardrail (see lifting.js todayPlan). */
 const dayKey = d => { const x = new Date(d); return `${x.getFullYear()}-${x.getMonth()}-${x.getDate()}`; };
+const ORDER = [1, 2, 3, 4, 5, 6, 0];
 
 function doneOn(day, { history, cardioSessions }) {
   const k = dayKey(day);
-  const lifts = history.filter(w => dayKey(w.logged_at) === k && w.session_name !== 'Treadmill Walk');
+  const lifts = history.filter(w => dayKey(w.logged_at) === k && isPlanWorkout(w));
   const walks = history.filter(w => dayKey(w.logged_at) === k && w.session_name === 'Treadmill Walk');
   const games = cardioSessions.filter(c => dayKey(c.completed_at) === k && c.workout_type === 'game');
   const other = cardioSessions.filter(c => dayKey(c.completed_at) === k && c.workout_type !== 'game');
-  return { lifts, walks, games, other, any: lifts.length + walks.length + games.length + other.length > 0 };
+  return { lifts, walks, games, other };
 }
 
-export function WeekPlan({ history, cardioSessions, shoulderCleared, onStartLift, onWarmup, onWalk, now = new Date() }) {
-  const start = weekStartOf(now);
-  const todayK = dayKey(now);
-  return <section className="engine-card week-plan" aria-label="This week's plan">
-    <span className="engine-label">This week · {start.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span>
-    {!shoulderCleared && <p className="engine-muted">🔒 Lift days are previews until your shoulder is cleared (Settings).</p>}
-    {ORDER.map((dow, i) => {
-      const t = WEEK_TEMPLATE.find(x => x.dow === dow);
-      const day = new Date(start); day.setDate(start.getDate() + i);
-      const isToday = dayKey(day) === todayK;
-      const done = doneOn(day, { history, cardioSessions });
-      const liftDone = t.kind === 'lift' && done.lifts.some(w => w.session_name === PLAN_SESSION[t.workout]);
-      const gameDone = t.kind === 'game' && done.games.length > 0;
-      const status = liftDone || gameDone ? 'done' : t.kind === 'lift' && !shoulderCleared ? 'locked' : '';
-      return <div className={`week-row${isToday ? ' today' : ''}`} data-kind={t.kind} data-status={status} key={dow}>
-        <div className="week-day"><span>{day.toLocaleDateString(undefined, { weekday: 'short' })}</span><strong>{day.getDate()}</strong></div>
-        <div className="week-body">
-          <strong>{t.title}{status === 'done' ? ' ✓' : status === 'locked' ? ' 🔒' : ''}</strong>
-          <span className="engine-muted">{t.detail}{done.walks.length && t.kind !== 'lift' ? ' · walk logged' : ''}</span>
-          {isToday && t.kind === 'lift' && !liftDone && shoulderCleared && <button className="engine-button primary" onClick={() => onStartLift(t.workout)}>Start {WORKOUTS[t.workout].name}</button>}
-          {isToday && t.kind === 'game' && !gameDone && onWarmup && <button className="engine-button" onClick={onWarmup}>Game warm-up</button>}
-          {isToday && (t.kind === 'rest' || t.kind === 'family') && onWalk && <button className="engine-button" onClick={onWalk}>Log an easy walk</button>}
-        </div>
-      </div>;
-    })}
-    <p className="engine-muted">Lift days are Monday and Friday only, so your legs are fresh for Tuesday and Thursday games.</p>
-  </section>;
-}
-
-export function TodayPlanCard({ history, cardioSessions, shoulderCleared, hasDraft, draftLabel, onResume, onStartLift, onBrowse, onWarmup, onWalk, now = new Date() }) {
-  const t = templateFor(now);
-  const done = doneOn(now, { history, cardioSessions });
+export function TodayPlanCard({ history, cardioSessions, gameDows = DEFAULT_GAME_DOWS, micro = false, hasDraft, draftLabel, onResume, onStartLift, onWalk, onWarmup, now = new Date() }) {
+  const plan = todayPlan({ history, cardioSessions, gameDows, now });
+  const [readiness, setReadiness] = useState('normal');
+  const [override, setOverride] = useState(false);
+  const label = <span className="engine-label">Today · {now.toLocaleDateString(undefined, { weekday: 'long' })}</span>;
   if (hasDraft) return <section className="engine-card today-plan" aria-label="Today's plan">
     <span className="engine-label">Pick up where you left off</span>
-    <h2>{draftLabel || 'Your workout'} is in progress</h2>
+    <h2>{draftLabel || 'Your session'} is in progress</h2>
     <p className="engine-muted">Your finished sets are saved on this phone.</p>
     <button className="engine-button primary lift-big" onClick={onResume}>Resume workout</button>
   </section>;
-  if (t.kind === 'lift') {
-    const w = WORKOUTS[t.workout];
-    const liftDone = done.lifts.some(x => x.session_name === PLAN_SESSION[t.workout]);
-    const first = EXERCISES[w.main[0].id];
-    const p = prescribe(first, exerciseHistory(history, first));
-    return <section className="engine-card today-plan" aria-label="Today's plan">
-      <span className="engine-label">Today · {now.toLocaleDateString(undefined, { weekday: 'long' })}</span>
-      <h2>{liftDone ? `${w.name} done ✓` : `${w.name}`}</h2>
-      <p className="engine-muted">{w.main.map(m => EXERCISES[m.id].name).join(' · ')}</p>
-      {!liftDone && !p.firstTime && <p>First up: <strong>{first.name} {p.weight} lb × {p.reps}</strong></p>}
-      {liftDone ? <p className="engine-muted">Nice. Rest up — basketball is next.</p>
-        : shoulderCleared ? <button className="engine-button primary lift-big" onClick={() => onStartLift(t.workout)}>Start {w.name}</button>
-        : <><p className="engine-muted">🔒 Lifting starts once your shoulder is cleared. You can browse the plan now.</p><button className="engine-button lift-big" onClick={onBrowse}>Browse {w.name}</button></>}
-    </section>;
-  }
-  const actions = {
-    game: !done.games.length && onWarmup ? <button className="engine-button primary lift-big" onClick={onWarmup}>Start game warm-up</button> : null,
-    rest: onWalk ? <button className="engine-button lift-big" onClick={onWalk}>Log an easy walk</button> : null,
-    family: onWalk ? <button className="engine-button lift-big" onClick={onWalk}>Log an easy walk</button> : null,
-    shabbat: null,
-  };
-  return <section className="engine-card today-plan" aria-label="Today's plan">
-    <span className="engine-label">Today · {now.toLocaleDateString(undefined, { weekday: 'long' })}</span>
-    <h2>{t.kind === 'game' && done.games.length ? 'Basketball ✓' : t.title}</h2>
-    <p className="engine-muted">{t.detail}</p>
-    {actions[t.kind]}
+  const game = cardioSessions.some(c => c.workout_type === 'game' && dayKey(c.completed_at) === dayKey(now));
+  const gameToday = gameDows.includes(now.getDay());
+  if (plan.kind === 'done') return <section className="engine-card today-plan" aria-label="Today's plan">
+    {label}
+    <h2>{plan.done.session_name} done ✓</h2>
+    <p className="engine-muted">One session a day is plenty. Next up: <strong>{SESSIONS[plan.next].name}</strong>, whenever you’re ready.</p>
+    {onWalk && <button className="engine-button" onClick={onWalk}>Log an easy walk</button>}
   </section>;
+  const sessionId = plan.kind === 'lift' ? plan.session : override ? plan.next : null;
+  if (!sessionId) return <section className="engine-card today-plan" aria-label="Today's plan">
+    {label}
+    <h2>Zone 2 today</h2>
+    <p>{plan.reason}</p>
+    <p className="engine-muted">{CONDITIONING[0].detail}</p>
+    <div className="engine-actions">
+      {gameToday && !game && onWarmup && <button className="engine-button primary lift-big" onClick={onWarmup}>Start game warm-up</button>}
+      {onWalk && <button className="engine-button lift-big" onClick={onWalk}>Log a Zone 2 walk</button>}
+    </div>
+    {plan.overload && <button className="engine-link" onClick={() => setOverride(true)}>Lift anyway: {SESSIONS[plan.next].name}</button>}
+  </section>;
+  const s = SESSIONS[sessionId];
+  return <section className="engine-card today-plan" aria-label="Today's plan">
+    {label}
+    <h2>{s.title}</h2>
+    {plan.reason && <p className="lift-reason">{plan.reason}</p>}
+    <p className="engine-muted">Warm-up: {s.warmup}</p>
+    <ReadinessPicker value={readiness} onChange={setReadiness}/>
+    <SessionPreview sessionId={sessionId} history={history} readiness={readiness} micro={micro}/>
+    <button className="engine-button primary lift-big" onClick={() => onStartLift(sessionId, { readiness })}>Start {s.name}</button>
+    {gameToday && !game && onWarmup && <button className="engine-link" onClick={onWarmup}>Game tonight? Game warm-up</button>}
+  </section>;
+}
+
+export function WeekPlan({ history, cardioSessions, gameDows = DEFAULT_GAME_DOWS, pickupDows = DEFAULT_PICKUP_DOWS, onStartLift, onWarmup, onWalk, now = new Date() }) {
+  const plan = todayPlan({ history, cardioSessions, gameDows, now });
+  const start = weekStartOf(now);
+  const todayK = dayKey(now);
+  return <>
+    <section className="engine-card" aria-label="Session queue">
+      <span className="engine-label">Your sessions, in order</span>
+      <ol className="week-queue">{plan.queue.map((id, i) => <li key={i} data-next={i === 0 ? 'true' : undefined}><strong>{SESSIONS[id].name}</strong>{i === 0 ? <span className="engine-muted"> · next</span> : null}</li>)}</ol>
+      <p className="engine-muted">No fixed days. Busy or sick? Nothing is missed — the next session waits for you. Aim for 3 a week; 3–4 hard sessions in total, counting games and sprints. This week so far: <strong>{plan.hard}</strong>.</p>
+      {plan.kind === 'lift' && <button className="engine-button primary" onClick={() => onStartLift(plan.session)}>Start {SESSIONS[plan.session].name}</button>}
+      {plan.reason && <p className="lift-reason">{plan.reason}</p>}
+    </section>
+    <section className="engine-card week-plan" aria-label="This week">
+      <span className="engine-label">This week · {start.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span>
+      {ORDER.map((dow, i) => {
+        const day = new Date(start); day.setDate(start.getDate() + i);
+        const isToday = dayKey(day) === todayK;
+        const d = doneOn(day, { history, cardioSessions });
+        const tag = gameDows.includes(dow) ? 'Game' : pickupDows.includes(dow) ? 'Pickup' : null;
+        const bits = [...d.lifts.map(w => `${w.session_name} ✓`), ...d.games.map(() => 'Game ✓'), ...(d.walks.length ? ['Walk ✓'] : []), ...(d.other.length ? [`${d.other.length} other ✓`] : [])];
+        return <div className={`week-row${isToday ? ' today' : ''}`} data-kind={tag ? 'game' : bits.length ? 'lift' : 'rest'} data-status={bits.length ? 'done' : ''} key={dow}>
+          <div className="week-day"><span>{day.toLocaleDateString(undefined, { weekday: 'short' })}</span><strong>{day.getDate()}</strong></div>
+          <div className="week-body">
+            <strong>{bits.length ? bits.join(' · ') : tag ? `${tag} day` : isToday ? 'Today' : '—'}</strong>
+            {tag && <span className="engine-muted">{tag === 'Game' ? 'League game: no heavy legs in the 2 days before.' : 'Pickup counts as a hard session.'}</span>}
+            {isToday && tag === 'Game' && !d.games.length && onWarmup && <button className="engine-button" onClick={onWarmup}>Game warm-up</button>}
+            {isToday && !tag && !bits.length && onWalk && <button className="engine-button" onClick={onWalk}>Log a Zone 2 walk</button>}
+          </div>
+        </div>;
+      })}
+    </section>
+    <details className="engine-card" aria-label="Sample weeks">
+      <summary style={{ minHeight: 44, cursor: 'pointer' }}>Sample weeks</summary>
+      {SAMPLE_WEEKS.map(w => <div key={w.title} className="lift-sample"><strong>{w.title}</strong><ul>{w.days.map(d => <li key={d}>{d}</li>)}</ul></div>)}
+      <p className="engine-muted">Conditioning options: {CONDITIONING.map(c => `${c.name} (${c.detail})`).join(' · ')}</p>
+    </details>
+  </>;
 }
