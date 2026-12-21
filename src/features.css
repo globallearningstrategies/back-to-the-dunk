@@ -179,3 +179,36 @@
 .dunk-ball { position: absolute; top: 50%; transform: translate(-50%, -50%); font-size: 26px; transition: left .8s cubic-bezier(.22,1,.36,1); }
 .dunk-mark { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--text); opacity: .5; }
 .dunk-labels { font-size: 12px; font-weight: 600; }
+
+/* Weight history */
+.wh-ranges { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; margin: 10px 0 6px; padding: 0; overflow: visible; }
+.wh-ranges .engine-chip { padding: 8px 0; min-width: 0; text-align: center; }
+.wh-stats .engine-mini strong { font-size: 20px; }
+.wh-readout { min-height: 26px; font-variant-numeric: tabular-nums; }
+.wh-readout strong { font-size: 20px; }
+.wh-chart { width: 100%; height: auto; display: block; touch-action: pan-y; cursor: crosshair; user-select: none; -webkit-user-select: none; }
+.wh-grid { stroke: var(--line); stroke-width: 1; }
+.wh-vgrid { stroke: var(--line); stroke-width: 1; stroke-dasharray: 2 4; }
+.wh-tick { fill: var(--secondary); font-size: 11px; font-variant-numeric: tabular-nums; }
+.wh-dot { fill: var(--secondary); opacity: .45; }
+.wh-trend { fill: none; stroke: var(--action); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.wh-goal { stroke: #2f9e44; stroke-width: 1.5; stroke-dasharray: 5 4; }
+.wh-goal-label { fill: #2f9e44; font-size: 11px; font-weight: 700; }
+.engine-app[data-theme="dark"] .wh-goal { stroke: #6fd17f; }
+.engine-app[data-theme="dark"] .wh-goal-label { fill: #6fd17f; }
+.wh-cross { stroke: var(--text); stroke-width: 1; opacity: .4; }
+.wh-sel { fill: var(--action); stroke: var(--surface); stroke-width: 2; }
+.wh-sel-raw { fill: var(--text); stroke: var(--surface); stroke-width: 1.5; }
+.wh-legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; margin: 6px 0 10px; }
+.wh-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.wh-key-trend { width: 16px; height: 3px; border-radius: 2px; background: var(--action); display: inline-block; }
+.wh-key-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--secondary); opacity: .6; display: inline-block; }
+.wh-key-goal { width: 16px; border-top: 2px dashed #2f9e44; display: inline-block; }
+.wh-stats { margin-top: 4px; }
+.wh-years { margin-top: 8px; font-variant-numeric: tabular-nums; }
+.wh-year { display: grid; grid-template-columns: 52px 1fr 64px 52px; gap: 8px; padding: 9px 0; border-top: 1px solid var(--line); font-size: 14px; align-items: baseline; }
+.wh-year-head { border-top: none; color: var(--secondary); font-size: 12px; font-weight: 600; }
+.wh-year [data-dir="down"] { color: #2f8a3e; font-weight: 700; }
+.wh-year [data-dir="up"] { color: #c2410c; font-weight: 700; }
+.engine-app[data-theme="dark"] .wh-year [data-dir="down"] { color: #6fd17f; }
+.engine-app[data-theme="dark"] .wh-year [data-dir="up"] { color: #ff9a6b; }

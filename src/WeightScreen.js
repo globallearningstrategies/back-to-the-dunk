@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { daysAgo, weightProjection } from './model';
+import { WeightHistoryChart, YearByYear } from './weightHistory';
 
 /* Weight — progress from your own starting weight toward your own goal, both
    set in Settings. Defaults match the original 225 → 200 plan. */
@@ -10,25 +11,9 @@ export const weightGoalOf = body => ({
 });
 const fmt = n => (Math.round(n * 10) / 10).toString();
 
-export function WeightTrend({ entries }) {
-  const last = [...entries].sort((a, b) => new Date(a.logged_at) - new Date(b.logged_at)).slice(-12);
-  if (last.length < 2) return null;
-  const W = 340, H = 120, L = 34, R = 8, T = 10, B = 22;
-  const ws = last.map(e => Number(e.weight));
-  const mn = Math.floor(Math.min(...ws) - 1), mx = Math.ceil(Math.max(...ws) + 1);
-  const x = i => L + i / (last.length - 1) * (W - L - R), y = w => T + (mx - w) / (mx - mn) * (H - T - B);
-  const path = ws.map((w, i) => `${i ? 'L' : 'M'}${x(i)},${y(w)}`).join(' ');
-  return <svg className="weight-trend" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Weight trend over your last ${last.length} check-ins: ${fmt(ws[0])} to ${fmt(ws[ws.length - 1])} lb`}>
-    {[mx, (mx + mn) / 2, mn].map(t => <g key={t}><line x1={L} x2={W - R} y1={y(t)} y2={y(t)} className="insight-grid"/><text x={L - 6} y={y(t) + 4} textAnchor="end" className="insight-tick">{fmt(t)}</text></g>)}
-    <path d={path} className="weight-line"/>
-    {ws.map((w, i) => <circle key={i} cx={x(i)} cy={y(w)} r="4" className="weight-dot"><title>{`${new Date(last[i].logged_at).toLocaleDateString()} · ${fmt(w)} lb`}</title></circle>)}
-    <text x={L} y={H - 4} className="insight-tick">{new Date(last[0].logged_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</text>
-    <text x={W - R} y={H - 4} textAnchor="end" className="insight-tick">{new Date(last[last.length - 1].logged_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</text>
-  </svg>;
-}
-
 export function WeightScreen({ weightLog, body, busy, onLog, onDelete, onEditGoal }) {
   const [input, setInput] = useState('');
+  const [shown, setShown] = useState(20);
   const { start, goal } = weightGoalOf(body);
   const losing = start >= goal;
   const cur = weightLog[0] ? Number(weightLog[0].weight) : null;
@@ -61,8 +46,10 @@ export function WeightScreen({ weightLog, body, busy, onLog, onDelete, onEditGoa
         <button className="engine-button primary" type="submit" disabled={busy || !input}>Log</button>
       </div>
     </form>
-    {weightLog.length >= 2 && <section className="engine-card"><span className="engine-label">Trend · last {Math.min(12, weightLog.length)} check-ins</span><WeightTrend entries={weightLog}/></section>}
-    {weightLog.length > 0 && <div className="engine-feed">{weightLog.map((e, i) => {
+    {weightLog.length >= 2 && <section className="engine-card" aria-label="Weight history"><span className="engine-label">Weight history · {new Date(weightLog[weightLog.length - 1].logged_at).getFullYear()}–now</span><WeightHistoryChart log={weightLog} goal={goal}/></section>}
+    <YearByYear log={weightLog}/>
+    {weightLog.length > 0 && <div className="engine-label" style={{ margin: '18px 4px 8px' }}>Recent weigh-ins</div>}
+    {weightLog.length > 0 && <div className="engine-feed">{weightLog.slice(0, shown).map((e, i) => {
       const prev = weightLog[i + 1], delta = prev ? Number(e.weight) - Number(prev.weight) : null;
       const when = `${new Date(e.logged_at).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })} · ${daysAgo(e.logged_at)}${e._pending ? ' · waiting to sync' : ''}`;
       return <div className="engine-entry" key={e.id}>
@@ -71,6 +58,7 @@ export function WeightScreen({ weightLog, body, busy, onLog, onDelete, onEditGoa
         <button className="engine-icon-button" aria-label="Delete weight entry" disabled={busy} onClick={() => onDelete(e.id)}>✕</button>
       </div>;
     })}</div>}
+    {weightLog.length > shown && <button className="engine-button" style={{ width: '100%', marginTop: 12 }} onClick={() => setShown(shown + 40)}>Show more ({(weightLog.length - shown).toLocaleString()} older)</button>}
   </>;
 }
 
