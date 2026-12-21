@@ -240,3 +240,46 @@
 .day-picker { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
 .day-picker .engine-chip { min-width: 34px; padding: 6px 0; text-align: center; }
 .lift { padding-bottom: 150px; }
+
+/* Exercise drawings */
+.xa { display: block; width: 100%; height: auto; overflow: visible; }
+.xa-big { max-width: 420px; max-height: 210px; margin: 4px auto 0; }
+.xa-thumb { width: 84px; flex: none; }
+.xa-floor { stroke: var(--line); stroke-width: 2; }
+.xa-gear, .xa-rail { stroke: var(--secondary); stroke-width: 3; stroke-linecap: round; opacity: .55; }
+.xa-rail { stroke-width: 4; opacity: .4; }
+.xa-thick { stroke: var(--secondary); stroke-width: 7; stroke-linecap: round; opacity: .55; }
+.xa-gear-fill { fill: var(--secondary); opacity: .45; }
+.xa-fig line { stroke: var(--text); stroke-width: 6; stroke-linecap: round; }
+.xa-fig .xa-far line { opacity: .45; }
+.xa-head { fill: var(--text); }
+.xa-ghost { opacity: .16; }
+.xa-load { fill: var(--action); }
+.xa-hole { fill: var(--surface); }
+.xa-pad { fill: color-mix(in srgb, var(--action) 55%, var(--secondary)); }
+.xa-cable { stroke: var(--secondary); stroke-width: 1.6; stroke-dasharray: 3 3; }
+.xa-bar { stroke: var(--action); stroke-width: 4; stroke-linecap: round; }
+.xa-padline { stroke: color-mix(in srgb, var(--action) 55%, var(--secondary)); stroke-width: 7; stroke-linecap: round; }
+
+/* Coach mode */
+.coach { border-radius: 18px; padding: 14px 16px; margin: 10px 0 12px; background: color-mix(in srgb, var(--action) 12%, var(--surface)); border: 2px solid var(--action); }
+.coach-head { display: flex; align-items: center; gap: 8px; }
+.coach-badge { font-size: 18px; }
+.coach-say { margin-left: auto; min-width: 44px; min-height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); font-size: 18px; cursor: pointer; }
+.coach-title { font-size: 21px; font-weight: 800; line-height: 1.25; margin: 6px 0 4px; }
+.coach-detail { margin: 0; font-size: 15px; line-height: 1.4; }
+.coach-next { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+.coach-find { font-size: 14px; margin: 2px 0 6px; color: var(--secondary); }
+.coach-find strong { color: var(--text); }
+.coach-how { margin: 0 0 12px; }
+.coach-how summary { min-height: 44px; display: flex; align-items: center; font-weight: 700; cursor: pointer; }
+.coach-steps, .coach-cues { margin: 4px 0 10px; padding-left: 22px; line-height: 1.45; }
+.coach-steps li, .coach-cues li { margin: 3px 0; }
+.lift-ramp { display: flex; flex-direction: column; gap: 6px; }
+.lift-warm { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-weight: 700; }
+.lift-warm.done span { opacity: .55; text-decoration: line-through; }
+.lift-done.small { height: 48px; min-height: 44px; min-width: 84px; font-size: 15px; }
+.lift-preview-art { display: flex; gap: 10px; align-items: flex-start; }
+.lift-preview-body { flex: 1; min-width: 0; }
+.lift-step-n { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--action); color: #fff; font-size: 12px; font-weight: 800; margin-right: 6px; vertical-align: 2px; }
+.lift-preview-art .xa-thumb { border-radius: 12px; background: color-mix(in srgb, var(--text) 5%, transparent); }

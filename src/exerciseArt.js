@@ -1,0 +1,238 @@
+import React, { useEffect, useMemo, useState } from 'react';
+
+/* Moving stick-figure drawings of every plan exercise, so you know which
+   machine to look for and what the movement looks like. Each drawing is a
+   side view: the equipment (static, grey), a faint "other end" ghost, and the
+   figure moving between start (A) and finish (B). Poses are a few points
+   (hip, torso angle, ankle, hand, optional elbow); legs and arms are solved
+   with two-joint IK so limbs keep their length while moving. */
+
+const LEN = { torso: 38, thigh: 30, shin: 29, ua: 22, fa: 20, foot: 11, head: 12 };
+const rad = d => d * Math.PI / 180;
+const dir = (d, l) => [Math.cos(rad(d)) * l, Math.sin(rad(d)) * l];
+const add = (p, v) => [p[0] + v[0], p[1] + v[1]];
+const lerp = (a, b, t) => a + (b - a) * t;
+const lerpP = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t)];
+const lerpAng = (a, b, t) => { let d = ((b - a + 540) % 360) - 180; return a + d * t; };
+
+// Two-joint IK: base → joint → end, bending to side `s` (−1 / +1).
+function ik(base, target, a, b, s = -1) {
+  const dx = target[0] - base[0], dy = target[1] - base[1];
+  const d = Math.max(Math.abs(a - b) + 0.01, Math.min(a + b - 0.01, Math.hypot(dx, dy)));
+  const beta = Math.atan2(dy, dx);
+  const alpha = Math.acos(Math.max(-1, Math.min(1, (a * a + d * d - b * b) / (2 * a * d))));
+  const joint = [base[0] + a * Math.cos(beta + s * alpha), base[1] + a * Math.sin(beta + s * alpha)];
+  const ang = Math.atan2(target[1] - joint[1], target[0] - joint[0]);
+  const end = [joint[0] + b * Math.cos(ang), joint[1] + b * Math.sin(ang)];
+  return [joint, end];
+}
+
+export function solve(p) {
+  const hip = p.hip;
+  const torso = p.sh ? Math.atan2(p.sh[1] - hip[1], p.sh[0] - hip[0]) * 180 / Math.PI : p.torso;
+  const sh = p.sh || add(hip, dir(torso, LEN.torso));
+  const head = add(sh, dir(torso + (p.tilt || 0), LEN.head));
+  const leg = (ank, s, foot) => { const [kn, an] = ik(hip, ank, LEN.thigh, LEN.shin, s); return { kn, an, toe: add(an, dir(foot ?? 0, LEN.foot)) }; };
+  const arm = (hand, el, s) => el ? { el, ha: hand } : (() => { const [e, h] = ik(sh, hand, LEN.ua, LEN.fa, s); return { el: e, ha: h }; })();
+  const j = { hip, sh, head, torso, ...leg(p.ank, p.knee ?? -1, p.foot) };
+  const a1 = arm(p.hand, p.el, p.elbow ?? 1); j.el = a1.el; j.ha = a1.ha;
+  if (p.ank2) { const l2 = leg(p.ank2, p.knee2 ?? -1, p.foot2); j.kn2 = l2.kn; j.an2 = l2.an; j.toe2 = l2.toe; }
+  if (p.hand2) { const a2 = arm(p.hand2, p.el2, p.elbow2 ?? 1); j.el2 = a2.el; j.ha2 = a2.ha; }
+  return j;
+}
+
+function mix(A, B, t) {
+  const out = {};
+  for (const k of Object.keys(A)) {
+    const a = A[k], b = B[k] ?? a;
+    out[k] = Array.isArray(a) ? lerpP(a, b, t) : typeof a === 'number' ? (k === 'torso' || k === 'foot' || k === 'foot2' || k === 'tilt' ? lerpAng(a, b, t) : lerp(a, b, t)) : a;
+  }
+  return out;
+}
+
+/* ---------- Equipment pieces (viewBox 0 -24 200 160, floor at y 132) ---------- */
+const floor = { t: 'line', a: [6, 133], b: [194, 133], cls: 'xa-floor' };
+const benchFlat = (x1, x2, y) => [{ t: 'rect', x: x1, y, w: x2 - x1, h: 7, r: 3 }, { t: 'line', a: [x1 + 6, y + 7], b: [x1 + 6, 132] }, { t: 'line', a: [x2 - 6, y + 7], b: [x2 - 6, 132] }];
+const plate = (at, off = [0, 0], r = 12) => ({ t: 'plate', at, off, r });
+const db = (at, off = [0, 0]) => ({ t: 'db', at, off });
+const cable = (from, at = 'ha') => ({ t: 'cable', from, at });
+const pad = (at, off = [0, 0], r = 6) => ({ t: 'pad', at, off, r });
+
+const STAND = { hip: [100, 73], torso: -90, ank: [101, 131.5], hand: [102, 76], elbow: 1 };
+const squatTop = { hip: [100, 73], torso: -90, ank: [102, 131.5], hand: [94, 37], elbow: -1 };
+const squatBot = { hip: [80, 100], torso: -58, ank: [102, 131.5], hand: [95, 70], elbow: -1 };
+const benchPose = (hand, el) => ({ hip: [118, 92], torso: 180, ank: [142, 131.5], hand, el });
+
+export const DRAWINGS = {
+  squat: { find: 'A squat rack with a barbell on hooks at shoulder height.', A: squatTop, B: squatBot, gear: [floor, { t: 'line', a: [70, -10], b: [70, 132] }, { t: 'line', a: [134, -10], b: [134, 132] }], load: [plate('sh', [-4, -3])] },
+  ssb: { find: 'A squat rack with the safety squat bar: a padded yoke with two handles that come forward.', A: squatTop, B: squatBot, gear: [floor, { t: 'line', a: [70, -10], b: [70, 132] }, { t: 'line', a: [134, -10], b: [134, 132] }], load: [plate('sh', [-4, -3]), { t: 'seg', at: 'sh', a: [0, -2], b: [16, 6] }] },
+  smithsquat: { find: 'The Smith machine: a barbell locked inside two steel rails that only move up and down.', A: { ...squatTop, ank: [110, 131.5] }, B: { ...squatBot, hip: [88, 100], ank: [110, 131.5] }, gear: [floor, { t: 'line', a: [92, -20], b: [92, 132], cls: 'xa-rail' }, { t: 'line', a: [104, -20], b: [104, 132], cls: 'xa-rail' }], load: [plate('sh', [-2, -3])] },
+  hack: { find: 'The hack squat: a big angled sled with shoulder pads and a back pad — you stand under it, facing out, feet on a tilted platform.',
+    A: { hip: [90, 68], torso: -112, ank: [114, 122], foot: -40, hand: [80, 30], el: [74, 46] },
+    B: { hip: [101, 96], torso: -112, ank: [114, 122], foot: -40, hand: [91, 58], el: [85, 74] },
+    gear: [floor, { t: 'line', a: [60, 22], b: [96, 114], cls: 'xa-rail' }, { t: 'line', a: [108, 132], b: [132, 111], cls: 'xa-thick' }, { t: 'line', a: [96, 114], b: [96, 132] }],
+    load: [{ t: 'backpad', from: 'hip', to: 'sh' }, pad('sh', [0, -2], 5)] },
+  legpress: { find: 'The leg press: you sit reclined in a seat and push a big footplate up and away on a 45° sled.',
+    A: { hip: [80, 95], torso: -152, ank: [104, 72], foot: -130, hand: [88, 100], el: [80, 100] },
+    B: { hip: [80, 95], torso: -152, ank: [124, 55], foot: -130, hand: [88, 100], el: [80, 100] },
+    gear: [floor, { t: 'line', a: [42, 78], b: [82, 104], cls: 'xa-thick' }, { t: 'line', a: [70, 108], b: [110, 108] }, { t: 'line', a: [80, 108], b: [80, 132] }, { t: 'line', a: [100, 108], b: [176, 44], cls: 'xa-rail' }],
+    load: [{ t: 'plat', at: 'an', ang: 50, len: 36, off: [3, -3] }, plate('an', [10, -2], 9)] },
+  bss: { find: 'A flat bench and a pair of dumbbells. Rear foot goes up on the bench behind you.',
+    A: { hip: [100, 74], torso: -86, ank: [122, 131.5], ank2: [64, 99], foot2: 180, knee2: -1, hand: [102, 112], elbow: 1 },
+    B: { hip: [96, 102], torso: -82, ank: [122, 131.5], ank2: [64, 99], foot2: 180, knee2: -1, hand: [100, 138], elbow: 1 },
+    gear: [floor, ...benchFlat(30, 72, 101)], load: [db('ha')] },
+  lunge: { find: 'Open floor space and a pair of dumbbells.',
+    A: { hip: [100, 73], torso: -90, ank: [102, 131.5], ank2: [98, 131.5], hand: [101, 112] },
+    B: { hip: [92, 100], torso: -86, ank: [114, 131.5], ank2: [66, 131.5], foot2: -10, hand: [94, 136] },
+    gear: [floor], load: [db('ha')] },
+  rdl: { find: 'A barbell — from a rack or loaded on the floor — or a pair of dumbbells.',
+    A: { ...STAND, hand: [104, 77] }, B: { hip: [86, 72], torso: -14, ank: [104, 131.5], hand: [124, 101] }, gear: [floor], load: [plate('ha', [0, 0])] },
+  dbrdl: { find: 'A pair of dumbbells from the rack.',
+    A: { ...STAND, hand: [104, 77] }, B: { hip: [86, 72], torso: -14, ank: [104, 131.5], hand: [124, 101] }, gear: [floor], load: [db('ha')] },
+  trapbar: { find: 'The trap bar (hex bar): a six-sided frame you stand inside, with handles at your sides.',
+    A: { ...STAND, hand: [101, 77] }, B: { hip: [86, 94], torso: -42, ank: [102, 131.5], hand: [117, 110] }, gear: [floor], load: [plate('ha', [0, 6]), { t: 'seg', at: 'ha', a: [-22, 6], b: [22, 6] }] },
+  hipthrust: { find: 'A flat bench against a wall, a barbell with a pad (or the hip thrust machine).',
+    A: { hip: [94, 114], sh: [64, 90], ank: [122, 131.5], hand: [96, 106], el: [80, 104], tilt: -10 },
+    B: { hip: [98, 88], sh: [64, 90], ank: [122, 131.5], hand: [100, 80], el: [84, 84], tilt: -10 },
+    gear: [floor, ...benchFlat(30, 66, 93)], load: [plate('hip', [2, -8], 11)] },
+  goodmorning: { find: 'A squat rack and a light barbell on your back.',
+    A: squatTop, B: { hip: [86, 72], torso: -12, ank: [104, 131.5], hand: [118, 68], elbow: -1 }, gear: [floor], load: [plate('sh', [-4, -3], 10)] },
+  legcurl: { find: 'The leg curl machine: a padded bench (lying or seated) with a roller pad behind your ankles.',
+    A: { hip: [100, 90], torso: 180, ank: [158, 92], foot: 90, hand: [46, 100], el: [56, 96] },
+    B: { hip: [100, 90], torso: 180, ank: [126, 60], foot: 0, knee: 1, hand: [46, 100], el: [56, 96] },
+    gear: [floor, ...benchFlat(48, 140, 96)], load: [pad('an', [3, -4], 6), plate('an', [18, 8], 7)] },
+  legext: { find: 'The leg extension: a seat with a roller pad in front of your shins.',
+    A: { hip: [90, 98], torso: -96, ank: [112, 130], foot: 60, hand: [96, 104], el: [90, 104] },
+    B: { hip: [90, 98], torso: -96, ank: [146, 96], foot: -20, hand: [96, 104], el: [90, 104] },
+    gear: [floor, { t: 'rect', x: 72, y: 102, w: 44, h: 7, r: 3 }, { t: 'line', a: [74, 60], b: [74, 102], cls: 'xa-thick' }, { t: 'line', a: [90, 109], b: [90, 132] }],
+    load: [pad('an', [2, -5], 6)] },
+  backext: { find: 'The back extension (hyperextension) bench: a 45° pad for your hips and a foot plate.',
+    A: { hip: [104, 84], torso: 68, ank: [62, 124], foot: 160, hand: [108, 108], el: [100, 104], tilt: 0 },
+    B: { hip: [104, 84], torso: -42, ank: [62, 124], foot: 160, hand: [118, 68], el: [112, 76] },
+    gear: [floor, { t: 'line', a: [94, 96], b: [112, 80], cls: 'xa-thick' }, { t: 'line', a: [56, 132], b: [72, 116], cls: 'xa-thick' }, { t: 'line', a: [70, 120], b: [104, 92] }] },
+  calf: { find: 'The standing calf raise: shoulder pads above you and a step block for the balls of your feet.',
+    A: { hip: [100, 72], torso: -90, ank: [100, 126], foot: -18, hand: [106, 30], el: [112, 40] },
+    B: { hip: [100, 64], torso: -90, ank: [100, 118], foot: 50, hand: [106, 22], el: [112, 32] },
+    gear: [floor, { t: 'rect', x: 102, y: 125, w: 20, h: 8, r: 2 }, { t: 'line', a: [70, -14], b: [70, 132], cls: 'xa-rail' }], load: [pad('sh', [2, -3], 6)] },
+  seatedcalf: { find: 'The seated calf raise: a seat with a pad that sits on top of your knees, toes on a block.',
+    A: { hip: [84, 104], torso: -92, ank: [112, 126], foot: -18, hand: [108, 96], el: [96, 100] },
+    B: { hip: [84, 104], torso: -92, ank: [112, 119], foot: 45, hand: [108, 89], el: [96, 94] },
+    gear: [floor, { t: 'rect', x: 64, y: 106, w: 32, h: 7, r: 3 }, { t: 'line', a: [80, 113], b: [80, 132] }, { t: 'rect', x: 114, y: 125, w: 18, h: 8, r: 2 }], load: [pad('kn', [0, -6], 6)] },
+  bench: { find: 'A flat bench inside a rack with a barbell on hooks above your face.',
+    A: benchPose([82, 50], [81, 71]), B: benchPose([86, 78], [80, 98]), gear: [floor, ...benchFlat(56, 130, 96), { t: 'line', a: [70, 40], b: [70, 132] }], load: [plate('ha')] },
+  dbbench: { find: 'A flat bench and a pair of dumbbells.', A: benchPose([82, 50], [81, 71]), B: benchPose([86, 80], [78, 100]), gear: [floor, ...benchFlat(56, 130, 96)], load: [db('ha')] },
+  incline: { find: 'An adjustable bench set to about 30° (two or three notches up) and a pair of dumbbells.',
+    A: { hip: [114, 100], torso: 205, ank: [142, 131.5], hand: [86, 44], el: [84, 64] }, B: { hip: [114, 100], torso: 205, ank: [142, 131.5], hand: [88, 74], el: [78, 94] },
+    gear: [floor, { t: 'line', a: [60, 76], b: [116, 104], cls: 'xa-thick' }, { t: 'line', a: [100, 104], b: [100, 132] }], load: [db('ha')] },
+  inclinebb: { find: 'The incline bench press station: a bench angled up with a barbell on hooks above.',
+    A: { hip: [114, 100], torso: 205, ank: [142, 131.5], hand: [86, 44], el: [84, 64] }, B: { hip: [114, 100], torso: 205, ank: [142, 131.5], hand: [90, 72], el: [78, 94] },
+    gear: [floor, { t: 'line', a: [60, 76], b: [116, 104], cls: 'xa-thick' }, { t: 'line', a: [100, 104], b: [100, 132] }, { t: 'line', a: [66, 30], b: [66, 132] }], load: [plate('ha')] },
+  floorpress: { find: 'A barbell in a rack set low (or dumbbells) — you lie on the floor.',
+    A: { hip: [120, 124], torso: 180, ank: [150, 131.5], hand: [84, 82], el: [83, 103] }, B: { hip: [120, 124], torso: 180, ank: [150, 131.5], hand: [86, 104], el: [80, 128] },
+    gear: [floor], load: [plate('ha')] },
+  closegrip: { find: 'A flat bench in a rack with a barbell — hands just shoulder-width apart.', A: benchPose([82, 50], [81, 71]), B: benchPose([88, 78], [90, 98]), gear: [floor, ...benchFlat(56, 130, 96)], load: [plate('ha')] },
+  ohp: { find: 'A squat rack with the barbell at collarbone height. Stand up with it and step back.',
+    A: { ...STAND, hand: [106, 38], el: [106, 54] }, B: { ...STAND, hand: [100, -6], el: [101, 15] }, gear: [floor], load: [plate('ha')] },
+  dbohp: { find: 'An adjustable bench set upright (back pad vertical) and a pair of dumbbells.',
+    A: { hip: [100, 100], torso: -90, ank: [126, 131.5], hand: [108, 60], el: [106, 78] }, B: { hip: [100, 100], torso: -90, ank: [126, 131.5], hand: [102, 22], el: [104, 42] },
+    gear: [floor, { t: 'rect', x: 80, y: 103, w: 34, h: 7, r: 3 }, { t: 'line', a: [92, 50], b: [92, 103], cls: 'xa-thick' }, { t: 'line', a: [96, 110], b: [96, 132] }], load: [db('ha')] },
+  landmine: { find: 'The landmine: a barbell with one end in a floor swivel (or jammed in a corner). Plates go on the other end.',
+    A: { hip: [98, 92], torso: -86, ank: [124, 131.5], ank2: [62, 131.5], foot2: 180, knee2: 1, hand: [110, 58], el: [104, 76] },
+    B: { hip: [98, 92], torso: -86, ank: [124, 131.5], ank2: [62, 131.5], foot2: 180, knee2: 1, hand: [138, 24], el: [124, 40] },
+    gear: [floor], load: [{ t: 'barline', from: [24, 130], at: 'ha' }, plate('ha', [4, -4], 9)] },
+  dip: { find: 'The dip station: two parallel bars at hip height.',
+    A: { hip: [100, 68], torso: -90, ank: [84, 106], knee: 1, hand: [102, 72], el: [101, 52] }, B: { hip: [96, 92], torso: -84, ank: [80, 128], knee: 1, hand: [102, 72], el: [84, 60] },
+    gear: [floor, { t: 'line', a: [84, 74], b: [140, 74], cls: 'xa-thick' }, { t: 'line', a: [132, 74], b: [132, 132] }] },
+  row: { find: 'An incline bench (chest down on it) with dumbbells, or the chest-supported row machine with a chest pad.',
+    A: { hip: [82, 100], torso: -36, ank: [74, 131.5], hand: [115, 120] }, B: { hip: [82, 100], torso: -36, ank: [74, 131.5], hand: [104, 94], el: [90, 80] },
+    gear: [floor, { t: 'line', a: [84, 108], b: [130, 76], cls: 'xa-thick' }, { t: 'line', a: [100, 98], b: [100, 132] }], load: [db('ha')] },
+  dbrow: { find: 'A flat bench and one dumbbell. One knee and one hand go on the bench.',
+    A: { hip: [72, 90], torso: -4, ank: [68, 131.5], hand: [106, 124], hand2: [128, 99], el2: [120, 92] }, B: { hip: [72, 90], torso: -4, ank: [68, 131.5], hand: [96, 98], el: [82, 80], hand2: [128, 99], el2: [120, 92] },
+    gear: [floor, ...benchFlat(96, 146, 101)], load: [db('ha')] },
+  cablerow: { find: 'The seated cable row: a low bench, foot plates and a cable handle at the far end.',
+    A: { hip: [72, 112], torso: -76, ank: [122, 118], foot: -80, hand: [118, 92] }, B: { hip: [72, 112], torso: -84, ank: [122, 118], foot: -80, hand: [94, 94], el: [68, 92] },
+    gear: [floor, { t: 'rect', x: 40, y: 115, w: 70, h: 6, r: 3 }, { t: 'line', a: [128, 104], b: [128, 132], cls: 'xa-thick' }, { t: 'line', a: [190, 60], b: [190, 132] }], load: [cable([188, 94])] },
+  bbrow: { find: 'A barbell on the floor or in a rack at knee height.',
+    A: { hip: [86, 72], torso: -40, ank: [104, 131.5], hand: [118, 100] }, B: { hip: [86, 72], torso: -40, ank: [104, 131.5], hand: [106, 80], el: [90, 62] }, gear: [floor], load: [plate('ha')] },
+  pullup: { find: 'A pull-up bar (often on top of the cable tower or the rack).',
+    A: { hip: [100, 70], torso: -90, ank: [94, 126], knee: 1, hand: [104, -6] }, B: { hip: [100, 44], torso: -90, ank: [94, 100], knee: 1, hand: [104, -6], el: [84, 12] },
+    gear: [floor, { t: 'line', a: [70, -8], b: [140, -8], cls: 'xa-thick' }, { t: 'line', a: [136, -8], b: [136, 132] }] },
+  lat: { find: 'The lat pulldown: a seat with knee pads and a long bar hanging from a cable above.',
+    A: { hip: [96, 104], torso: -94, ank: [126, 131.5], hand: [100, 4] }, B: { hip: [96, 104], torso: -100, ank: [126, 131.5], hand: [104, 56], el: [86, 72] },
+    gear: [floor, { t: 'rect', x: 76, y: 107, w: 36, h: 7, r: 3 }, { t: 'line', a: [92, 114], b: [92, 132] }, pad('xy', [122, 94], 6), { t: 'line', a: [150, -22], b: [150, 132] }], load: [cable([104, -22]), { t: 'seg', at: 'ha', a: [-18, 0], b: [18, 0] }] },
+  apu: { find: 'The assisted pull-up machine: you kneel on a pad that pushes you up. More weight on the stack = more help.',
+    A: { hip: [100, 72], torso: -90, ank: [78, 100], knee: 1, hand: [104, -4] }, B: { hip: [100, 46], torso: -90, ank: [78, 74], knee: 1, hand: [104, -4], el: [84, 14] },
+    gear: [floor, { t: 'line', a: [70, -6], b: [140, -6], cls: 'xa-thick' }, { t: 'line', a: [140, -6], b: [140, 132] }], load: [pad('kn', [0, 5], 7)] },
+  pushdown: { find: 'A cable tower with the pulley set high and a short bar or rope attached.',
+    A: { ...STAND, hand: [116, 42], el: [104, 58] }, B: { ...STAND, hand: [106, 80], el: [104, 58] }, gear: [floor, { t: 'line', a: [128, -22], b: [128, 132] }], load: [cable([124, -18])] },
+  ohext: { find: 'A cable tower with a rope. Face away from the machine, rope behind your head.',
+    A: { ...STAND, torso: -80, hand: [88, 24], el: [106, 8] }, B: { ...STAND, torso: -80, hand: [118, -6], el: [106, 8] }, gear: [floor, { t: 'line', a: [52, -22], b: [52, 132] }], load: [cable([56, 40])] },
+  curl: { find: 'A pair of dumbbells. Stand tall, elbows by your sides.', A: { ...STAND, hand: [106, 78], el: [102, 58] }, B: { ...STAND, hand: [114, 42], el: [102, 58] }, gear: [floor], load: [db('ha')] },
+  hammer: { find: 'A pair of dumbbells, thumbs pointing up.', A: { ...STAND, hand: [106, 78], el: [102, 58] }, B: { ...STAND, hand: [114, 42], el: [102, 58] }, gear: [floor], load: [db('ha')] },
+  fly: { find: 'Two cable towers with the pulleys at shoulder height or higher.',
+    A: { ...STAND, hand: [70, 36], el: [84, 40] }, B: { ...STAND, hand: [132, 52], el: [118, 46] }, gear: [floor, { t: 'line', a: [20, -22], b: [20, 132] }], load: [cable([24, 20])] },
+  lateral: { find: 'A pair of light dumbbells. (Drawing is from the front.)',
+    A: { hip: [100, 73], torso: -90, ank: [92, 131.5], ank2: [108, 131.5], hand: [116, 76], el: [112, 56], hand2: [84, 76], el2: [88, 56] },
+    B: { hip: [100, 73], torso: -90, ank: [92, 131.5], ank2: [108, 131.5], hand: [140, 38], el: [122, 37], hand2: [60, 38], el2: [78, 37] },
+    gear: [floor], load: [db('ha'), db('ha2')] },
+  facepull: { find: 'A cable tower with a rope, the pulley set at face height or a bit higher.',
+    A: { ...STAND, hand: [140, 34] }, B: { ...STAND, hand: [108, 26], el: [92, 32] }, gear: [floor, { t: 'line', a: [188, -22], b: [188, 132] }], load: [cable([184, 28])] },
+};
+
+/* ---------- Rendering ---------- */
+function Figure({ j, ghost }) {
+  const cls = ghost ? 'xa-fig xa-ghost' : 'xa-fig';
+  const L = (a, b, k) => <line key={k} x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]}/>;
+  return <g className={cls}>
+    {j.kn2 && <g className="xa-far">{L(j.hip, j.kn2, 'l1')}{L(j.kn2, j.an2, 'l2')}{L(j.an2, j.toe2, 'l3')}</g>}
+    {j.el2 && <g className="xa-far">{L(j.sh, j.el2, 'a1')}{L(j.el2, j.ha2, 'a2')}</g>}
+    {L(j.hip, j.sh, 't')}
+    {L(j.hip, j.kn, 'k')}{L(j.kn, j.an, 's')}{L(j.an, j.toe, 'f')}
+    {L(j.sh, j.el, 'u')}{L(j.el, j.ha, 'r')}
+    <circle cx={j.head[0]} cy={j.head[1]} r="8" className="xa-head"/>
+  </g>;
+}
+
+function Piece({ g, j }) {
+  const at = k => (k === 'xy' ? [0, 0] : j[k] || [0, 0]);
+  switch (g.t) {
+    case 'line': return <line x1={g.a[0]} y1={g.a[1]} x2={g.b[0]} y2={g.b[1]} className={g.cls || 'xa-gear'}/>;
+    case 'rect': return <rect x={g.x} y={g.y} width={g.w} height={g.h} rx={g.r || 0} className="xa-gear-fill"/>;
+    case 'plate': { const p = add(at(g.at), g.off); return <g><circle cx={p[0]} cy={p[1]} r={g.r} className="xa-load"/><circle cx={p[0]} cy={p[1]} r="2.5" className="xa-hole"/></g>; }
+    case 'db': { const p = add(at(g.at), g.off); return <g className="xa-load-g"><rect x={p[0] - 8} y={p[1] - 2} width="16" height="4" rx="2" className="xa-load"/><rect x={p[0] - 10} y={p[1] - 6} width="5" height="12" rx="2" className="xa-load"/><rect x={p[0] + 5} y={p[1] - 6} width="5" height="12" rx="2" className="xa-load"/></g>; }
+    case 'pad': { const p = add(at(g.at), g.off); return <circle cx={p[0]} cy={p[1]} r={g.r} className="xa-pad"/>; }
+    case 'cable': { const h = at(g.at); return <g><line x1={g.from[0]} y1={g.from[1]} x2={h[0]} y2={h[1]} className="xa-cable"/><circle cx={g.from[0]} cy={g.from[1]} r="4" className="xa-gear-fill"/></g>; }
+    case 'barline': { const h = at(g.at); return <line x1={g.from[0]} y1={g.from[1]} x2={h[0]} y2={h[1]} className="xa-bar"/>; }
+    case 'seg': { const p = at(g.at); return <line x1={p[0] + g.a[0]} y1={p[1] + g.a[1]} x2={p[0] + g.b[0]} y2={p[1] + g.b[1]} className="xa-bar"/>; }
+    case 'plat': { const p = add(at(g.at), g.off); const v = dir(g.ang, g.len / 2); return <line x1={p[0] - v[0]} y1={p[1] - v[1]} x2={p[0] + v[0]} y2={p[1] + v[1]} className="xa-bar"/>; }
+    case 'backpad': { const a = at(g.from), b = at(g.to); const n = dir((j.torso || 0) - 90, 6); return <line x1={a[0] + n[0]} y1={a[1] + n[1]} x2={b[0] + n[0]} y2={b[1] + n[1]} className="xa-padline"/>; }
+    default: return null;
+  }
+}
+
+const reduced = () => { try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
+// 0 → hold start → move → hold finish → move back.
+const phaseT = ph => ph < 0.12 ? 0 : ph < 0.47 ? (1 - Math.cos(Math.PI * (ph - 0.12) / 0.35)) / 2 : ph < 0.62 ? 1 : ph < 0.97 ? (1 + Math.cos(Math.PI * (ph - 0.62) / 0.35)) / 2 : 0;
+
+export function ExerciseArt({ id, animate = true, size = 'big', label }) {
+  const d = DRAWINGS[id];
+  const still = !animate || reduced();
+  const [t, setT] = useState(still ? 1 : 0);
+  useEffect(() => {
+    if (still || !d) return undefined;
+    let raf, start = null;
+    const tick = now => { if (start == null) start = now; setT(phaseT(((now - start) / 3600) % 1)); raf = requestAnimationFrame(tick); };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [still, d]);
+  const A = useMemo(() => d && solve(d.A), [d]);
+  const B = useMemo(() => d && solve(d.B), [d]);
+  if (!d) return null;
+  const j = still ? B : solve(mix(d.A, d.B, t));
+  return <svg className={`xa xa-${size}`} viewBox="0 -24 200 160" role="img" aria-label={label || `Drawing: ${id}`}>
+    {d.gear.map((g, i) => <Piece key={`g${i}`} g={g} j={j}/>)}
+    <Figure j={still ? A : B} ghost/>
+    {(d.load || []).map((g, i) => <Piece key={`l${i}`} g={g} j={j}/>)}
+    <Figure j={j}/>
+  </svg>;
+}
