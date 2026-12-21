@@ -215,3 +215,28 @@
 .wh-year [data-dir="up"] { color: #c2410c; font-weight: 700; }
 .engine-app[data-theme="dark"] .wh-year [data-dir="down"] { color: #6fd17f; }
 .engine-app[data-theme="dark"] .wh-year [data-dir="up"] { color: #ff9a6b; }
+
+/* Slot-based plan (Legs A → Upper → Legs B → Upper) */
+.lift-slot { display: block; margin-bottom: 2px; }
+.lift-effort { font-size: 14px; margin: 0 0 10px; line-height: 1.4; }
+.lift-swaps { flex-wrap: wrap; overflow: visible; }
+.lift-ramp { font-size: 14px; margin: 0 0 12px; padding: 10px 12px; border-radius: 12px; background: var(--surface); border: 1px dashed var(--line); }
+.lift-rate { border-radius: 16px; padding: 12px 14px; margin: 12px 0; background: color-mix(in srgb, var(--action) 10%, var(--surface)); border: 1px solid var(--action); }
+.lift-rate p { margin: 0 0 8px; }
+.lift-list { list-style: none; margin: 8px 0 12px; padding: 0; }
+.lift-list .lift-preview:first-child { border-top: none; }
+.lift-preview-load { font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 2px; }
+.lift-option { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--secondary); margin-top: 6px; }
+.lift-option select { flex: 1; min-width: 0; max-width: 100%; min-height: 36px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--text); padding: 4px 8px; font: inherit; font-size: 16px; }
+.lift-tip { padding: 10px 0 0; border-top: 1px solid var(--line); font-size: 13px; }
+.lift-ready { display: flex; flex-direction: column; gap: 6px; margin: 10px 0 4px; }
+.lift-ready .engine-chips { flex-wrap: wrap; }
+.lift-reason { margin: 4px 0 8px; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, #e3b23c 14%, var(--surface)); border: 1px solid #e3b23c; font-size: 14px; }
+.week-queue { margin: 8px 0 10px; padding-left: 22px; }
+.week-queue li { padding: 4px 0; }
+.week-queue li[data-next] strong { color: var(--action); }
+.lift-sample { margin: 10px 0; }
+.lift-sample ul { margin: 4px 0 0; padding-left: 18px; }
+.day-picker { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+.day-picker .engine-chip { min-width: 34px; padding: 6px 0; text-align: center; }
+.lift { padding-bottom: 150px; }

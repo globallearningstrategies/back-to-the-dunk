@@ -1,5 +1,6 @@
-import { EXERCISES, WORKOUTS, prescribe, exerciseHistory, progressionLine, personalRecords, prsForWorkout, liftXP, levelThreshold,
-  liftStreak, liftBadges, strengthScore, dunkMeter, weeklyVolume, topSetSeries, workoutPayload, setsOf, templateFor, GAME_DOWS, e1rm } from './lifting';
+import { EXERCISES, SESSIONS, prescribe, exerciseHistory, progressionLine, personalRecords, prsForWorkout, liftXP, levelThreshold,
+  liftStreak, liftBadges, strengthScore, dunkMeter, weeklyVolume, topSetSeries, workoutPayload, setsOf, e1rm,
+  sessionExercises, queueNext, upcoming, todayPlan, rememberedChoice, wipedLoad, rampSets, GAME_DOWS, DEFAULT_GAME_DOWS } from './lifting';
 
 // The owner's real history shape: old records without set_details.
 const legacy = [
@@ -7,85 +8,136 @@ const legacy = [
   { id: 26, session_name: 'C: Full Body Circuit', logged_at: '2026-05-03T15:56:52Z', exercises: [{ name: 'Dumbbell Row', sets: 3, reps: 12, weight: 20 }, { name: 'Overhead Press', sets: 3, reps: 10, weight: 45 }] },
   { id: 4, session_name: 'Treadmill Walk', logged_at: '2026-04-12T17:04:50Z', exercises: [{ name: '50 min', duration: 50 }] },
 ];
-const lift = (id, workout, date, list) => ({ id, session_name: `Lift ${workout}`, logged_at: date,
-  exercises: list.map(([name, weight, reps]) => ({ name, sets: reps.length, weight, set_details: reps.map(r => ({ reps: r, weight })) })) });
-const p = (key, history) => prescribe(EXERCISES[key], exerciseHistory(history, EXERCISES[key]));
+const S = { legsA: 'Legs A', upper: 'Upper Body', legsB: 'Legs B' };
+const lift = (id, session, date, list) => ({ id, session_name: S[session] || session, logged_at: date,
+  exercises: list.map(([name, weight, reps, extra]) => ({ name, sets: reps.length, weight, set_details: reps.map(r => ({ reps: r, weight })), ...(extra || {}) })) });
+const p = (key, history, opts) => prescribe(EXERCISES[key], exerciseHistory(history, EXERCISES[key]), opts);
 
-test('the plan matches the requested A/B split and week', () => {
-  expect(WORKOUTS.A.main.map(m => EXERCISES[m.id].name)).toEqual(['Barbell Squat', 'Bench Press', 'Chest-Supported Row']);
-  expect(WORKOUTS.B.main.map(m => EXERCISES[m.id].name)).toEqual(['Romanian Deadlift', 'Lat Pulldown', 'Incline Dumbbell Press']);
-  expect(WORKOUTS.B.main[1].swaps).toEqual(['apu']); expect(WORKOUTS.B.main[2].swaps).toEqual(['ohp']);
-  expect([EXERCISES.squat, EXERCISES.bench, EXERCISES.rdl].map(e => [e.sets, e.min, e.max])).toEqual([[3, 6, 8], [3, 6, 8], [3, 6, 8]]);
-  expect([EXERCISES.row, EXERCISES.lat, EXERCISES.incline].map(e => [e.sets, e.min, e.max])).toEqual([[3, 8, 10], [3, 8, 10], [3, 8, 10]]);
-  expect(GAME_DOWS).toEqual([2, 4]);
-  expect(templateFor(new Date('2026-12-14T09:00:00')).title).toBe('Lift A');       // Monday
-  expect(templateFor(new Date('2026-12-18T09:00:00')).title).toBe('Lift B');       // Friday
-  expect(templateFor(new Date('2026-12-19T09:00:00')).kind).toBe('shabbat');
+test('sessions are compound-first, swaps stay in their slot, and every barbell slot has a dumbbell or machine option', () => {
+  const names = id => sessionExercises(id).map(x => x.def.name);
+  expect(names('legsA')).toEqual(['Hack Squat', 'Dumbbell Romanian Deadlift', 'Bulgarian Split Squat', 'Leg Curl', 'Calf Raise']);
+  expect(sessionExercises('legsA')[2].def.sets).toBe(2);                     // BSS 2 × 8/leg in Legs A
+  expect(names('upper')).toEqual(['Bench Press', 'Chest-Supported Row', 'Overhead Press', 'Pull-Up']);
+  expect(names('legsB')).toEqual(['Romanian Deadlift', 'Hip Thrust', 'Leg Curl', 'Back Extension', 'Seated Calf Raise']);
+  for (const s of Object.values(SESSIONS)) {
+    // The first two slots are compounds (never isolation finishers).
+    expect(s.slots.slice(0, 2).every(sl => sl.options.every(id => !EXERCISES[id].finisher && !EXERCISES[id].accessory))).toBe(true);
+    for (const sl of s.slots) if (sl.options.some(id => EXERCISES[id].kind === 'barbell')) expect(sl.options.some(id => EXERCISES[id].kind !== 'barbell')).toBe(true);
+  }
+  expect(Object.values(EXERCISES).every(d => d.rest > 0 && d.effort.startsWith('Leave 1–2 reps in the tank.'))).toBe(true);
+  expect(EXERCISES.bench.effort).toContain('2–3 seconds');
+  expect(Object.values(EXERCISES).some(d => /behind/i.test(d.name))).toBe(false);
+  expect(EXERCISES.lat.note).toContain('never behind the neck');
+  expect(sessionExercises('upper', { finishers: ['curl', 'lateral', 'facepull'] }).filter(x => x.finisher)).toHaveLength(2);
+  expect(sessionExercises('legsA', { choice: { squat: 'legpress', hinge: 'bench' } }).map(x => x.def.id).slice(0, 2)).toEqual(['legpress', 'dbrdl']);
+  expect(GAME_DOWS).toEqual([2, 4]); expect(DEFAULT_GAME_DOWS).toEqual([4]);
 });
 
-test('existing history carries into the new plan (squat 115 × 6 → 115 × 7; dumbbell row → chest-supported row)', () => {
-  expect(setsOf(legacy[0].exercises[0])).toEqual([{ reps: 6, weight: 115 }, { reps: 6, weight: 115 }, { reps: 6, weight: 115 }, { reps: 6, weight: 115 }]);
-  const squat = p('squat', legacy);
-  expect(squat).toMatchObject({ weight: 115, reps: 7, rule: 'rep' });
-  expect(progressionLine(EXERCISES.squat, squat)).toEqual({ last: 'Last time: 115 lb × 6, 6, 6, 6', today: 'Today: 115 lb × 7' });
-  const row = p('row', legacy);
-  expect(row).toMatchObject({ weight: 25, reps: 8, rule: 'add', fromAlias: true });
-  expect(progressionLine(EXERCISES.row, row).last).toBe('Last time (Dumbbell Row): 20 lb each × 12, 12, 12');
-  expect(p('ohp', legacy)).toMatchObject({ weight: 50, reps: 6 });
-  expect(p('bench', legacy)).toMatchObject({ firstTime: true, suggestions: [45, 65, 85] });
+test('existing history carries into the new plan', () => {
+  expect(setsOf(legacy[0].exercises[0])).toHaveLength(4);
+  expect(p('squat', legacy)).toMatchObject({ weight: 115, reps: 7, rule: 'rep' });
+  expect(progressionLine(EXERCISES.squat, p('squat', legacy))).toEqual({ last: 'Last time: 115 lb × 6, 6, 6, 6', today: 'Today: 115 lb × 7' });
+  expect(p('row', legacy)).toMatchObject({ weight: 25, reps: 8, rule: 'add', fromAlias: true });
+  expect(progressionLine(EXERCISES.row, p('row', legacy)).last).toBe('Last time (Dumbbell Row): 20 lb each × 12, 12, 12');
+  expect(p('ohp', legacy)).toMatchObject({ weight: 50, reps: 5 });
 });
 
-test('progression rules: top of range adds weight, in range adds a rep, missed range holds, two misses suggest −10%', () => {
-  const top = [lift(1, 'A', '2026-12-07T18:00:00', [['Bench Press', 100, [8, 8, 8]], ['Barbell Squat', 135, [8, 8, 8]]])];
-  expect(p('bench', top)).toMatchObject({ weight: 105, reps: 6, rule: 'add' });
-  expect(p('squat', top)).toMatchObject({ weight: 145, reps: 6, rule: 'add' });
-  expect(progressionLine(EXERCISES.bench, p('bench', top))).toEqual({ last: 'Last time: 100 lb × 8, 8, 8', today: 'Today: 105 lb × 6' });
-  expect(p('bench', [lift(1, 'A', '2026-12-07T18:00:00', [['Bench Press', 100, [7, 6, 6]]])])).toMatchObject({ weight: 100, reps: 7, rule: 'rep' });
-  const miss1 = [lift(1, 'A', '2026-12-07T18:00:00', [['Bench Press', 100, [6, 5, 5]]])];
-  expect(p('bench', miss1)).toMatchObject({ weight: 100, reps: 6, rule: 'hold', suggestDrop: null });
-  const miss2 = [...miss1, lift(2, 'A', '2026-12-14T18:00:00', [['Bench Press', 100, [6, 6, 4]]])];
-  expect(p('bench', miss2)).toMatchObject({ weight: 100, rule: 'hold', suggestDrop: 90 });
-  // Assisted pull-up: progress means less assistance.
-  expect(p('apu', [lift(1, 'B', '2026-12-11T18:00:00', [['Assisted Pull-Up', 70, [10, 10, 10]]])])).toMatchObject({ weight: 65, reps: 8 });
+test('load rules: light start + rating, +5 upper / +10 lower, micro-plates, repeat on a miss, −10% after two misses', () => {
+  expect(p('hack', [])).toMatchObject({ firstTime: true, weight: 50, reps: 6, rule: 'start' });
+  expect(progressionLine(EXERCISES.hack, p('hack', [])).today).toBe('Today: 50 lb plates × 6 — a light start');
+  const first = (rating) => [lift(1, 'legsA', '2026-12-21T18:00:00', [['Hack Squat', 50, [6, 6, 6, 6], { rating }]])];
+  expect(p('hack', first('easy'))).toMatchObject({ weight: 70, rule: 'easy' });
+  expect(p('hack', first('hard'))).toMatchObject({ weight: 40, rule: 'hard' });
+  expect(p('hack', first('right'))).toMatchObject({ weight: 50, reps: 7, rule: 'rep' });
+  const top = [lift(1, 'upper', '2026-12-07T18:00:00', [['Bench Press', 100, [8, 8, 8, 8]]]), lift(2, 'legsA', '2026-12-08T18:00:00', [['Hack Squat', 90, [10, 10, 10, 10]]])];
+  expect(p('bench', top)).toMatchObject({ weight: 105, reps: 5, rule: 'add' });
+  expect(p('hack', top)).toMatchObject({ weight: 100, reps: 6, rule: 'add' });
+  expect(p('bench', top, { micro: true })).toMatchObject({ weight: 102.5 });
+  expect(p('hack', top, { micro: true })).toMatchObject({ weight: 95 });
+  const miss1 = [lift(1, 'upper', '2026-12-07T18:00:00', [['Bench Press', 100, [5, 4, 4, 4]]])];
+  expect(p('bench', miss1)).toMatchObject({ weight: 100, reps: 5, rule: 'hold' });
+  const miss2 = [...miss1, lift(2, 'upper', '2026-12-14T18:00:00', [['Bench Press', 100, [5, 5, 4, 4]]])];
+  expect(p('bench', miss2)).toMatchObject({ weight: 90, reps: 5, rule: 'drop', from: 100 });
+  expect(p('apu', [lift(1, 'upper', '2026-12-11T18:00:00', [['Assisted Pull-Up', 70, [10, 10, 10]]])])).toMatchObject({ weight: 65, reps: 8 });
+  expect(p('pullup', [lift(1, 'upper', '2026-12-11T18:00:00', [['Pull-Up', 0, [8, 8, 8, 8]]])])).toMatchObject({ weight: 5, reps: 4 });
+  // Wiped: ~10% lighter; warm-up ramp ~50% × 8 then ~75% × 4.
+  expect(wipedLoad(EXERCISES.bench, 135)).toBe(120);
+  expect(wipedLoad(EXERCISES.hack, 100)).toBe(90);
+  expect(rampSets(EXERCISES.bench, 135)).toEqual([{ reps: 8, weight: 70 }, { reps: 4, weight: 100 }]);
+  expect(rampSets(EXERCISES.bench, 65)).toEqual([{ reps: 8, weight: 45 }, { reps: 4, weight: 50 }]);
 });
 
-test('PRs, XP, levels and the weekly streak', () => {
+test('the queue follows what you did, not the calendar', () => {
+  expect(queueNext([]).next).toBe('legsA');
+  const a = lift(1, 'legsA', '2026-12-14T18:00:00', [['Hack Squat', 50, [8, 8, 8, 8]]]);
+  const u = lift(2, 'upper', '2026-12-16T18:00:00', [['Bench Press', 95, [8, 8, 8, 8]]]);
+  const b = lift(3, 'legsB', '2026-12-18T18:00:00', [['Romanian Deadlift', 95, [8, 8, 8, 8]]]);
+  const u2 = lift(4, 'upper', '2026-12-20T18:00:00', [['Bench Press', 100, [8, 8, 8, 8]]]);
+  expect(queueNext([a]).next).toBe('upper');
+  expect(queueNext([a, u]).next).toBe('legsB');
+  expect(queueNext([a, u, b]).next).toBe('upper');
+  expect(queueNext([a, u, b, u2]).next).toBe('legsA');
+  expect(upcoming('legsB')).toEqual(['legsB', 'upper', 'legsA', 'upper']);
+  expect(upcoming('upper', 3)).toEqual(['upper', 'legsA', 'upper']);
+  // The option you used last time in a slot is remembered.
+  const lp = lift(5, 'legsA', '2026-12-21T18:00:00', [['Leg Press', 90, [8, 8, 8, 8], { slot: 'squat' }]]);
+  expect(rememberedChoice([a, lp], 'legsA', SESSIONS.legsA.slots[0])).toBe('legpress');
+});
+
+test('game-day guardrail, one session a day, and the hard-session cap', () => {
+  const thuLeague = [4];
+  // Mon Dec 21 2026: game Thursday is 3 days away → Legs A as planned.
+  expect(todayPlan({ history: [], gameDows: thuLeague, now: new Date('2026-12-21T09:00:00') })).toMatchObject({ kind: 'lift', session: 'legsA' });
+  // Wed: game tomorrow → Upper instead, with the reason.
+  const wed = todayPlan({ history: [], gameDows: thuLeague, now: new Date('2026-12-23T09:00:00') });
+  expect(wed).toMatchObject({ kind: 'lift', session: 'upper', swapped: 'legsA' });
+  expect(wed.reason).toBe('Game tomorrow — legs stay fresh. Upper today; Legs A after the game.');
+  // Tue: game Thursday → still blocked; and Upper was done Monday → Zone 2.
+  const monUpper = [lift(1, 'legsA', '2026-12-17T18:00:00', [['Hack Squat', 50, [8]]]), lift(2, 'upper', '2026-12-21T18:00:00', [['Bench Press', 95, [8]]])];
+  const tue = todayPlan({ history: monUpper, gameDows: thuLeague, now: new Date('2026-12-22T09:00:00') });
+  expect(tue).toMatchObject({ kind: 'conditioning' });
+  expect(tue.reason).toContain('Game Thursday');
+  // Already lifted today → done, nothing crammed in.
+  expect(todayPlan({ history: monUpper, gameDows: thuLeague, now: new Date('2026-12-21T20:00:00') })).toMatchObject({ kind: 'done', next: 'legsB' });
+  // Four hard sessions this week → Zone 2.
+  const games = [1, 2, 3, 4].map(i => ({ workout_type: 'game', completed_at: `2026-12-1${4 + i}T20:00:00` }));
+  expect(todayPlan({ history: [], cardioSessions: games, gameDows: [], now: new Date('2026-12-19T09:00:00') })).toMatchObject({ kind: 'conditioning', overload: true });
+});
+
+test('PRs, XP, levels and active weeks (never broken)', () => {
   const h = [
-    lift(1, 'A', '2026-11-30T18:00:00', [['Barbell Squat', 125, [8, 8, 8]]]),
-    lift(2, 'B', '2026-12-04T18:00:00', [['Romanian Deadlift', 135, [6, 6, 6]]]),
-    lift(3, 'A', '2026-12-07T18:00:00', [['Barbell Squat', 135, [6, 6, 6]]]),
-    lift(4, 'B', '2026-12-11T18:00:00', [['Romanian Deadlift', 135, [8, 8, 7]]]),
+    lift(1, 'legsA', '2026-11-30T18:00:00', [['Barbell Squat', 125, [8, 8, 8]]]),
+    lift(2, 'legsB', '2026-12-04T18:00:00', [['Romanian Deadlift', 135, [6, 6, 6]]]),
+    lift(3, 'legsA', '2026-12-07T18:00:00', [['Barbell Squat', 135, [6, 6, 6]]]),
+    lift(4, 'legsB', '2026-12-11T18:00:00', [['Romanian Deadlift', 135, [10, 10, 9]]]),
   ];
   const prs = personalRecords(h);
-  expect(prs.map(e => [e.id, e.type, e.value])).toEqual([['squat', 'weight', 135], ['rdl', 'e1rm', Math.round(e1rm(135, 8))]]);
+  expect(prs.map(e => [e.id, e.type, e.value])).toEqual([['squat', 'weight', 135], ['rdl', 'e1rm', Math.round(e1rm(135, 10))]]);
   expect(prsForWorkout(h, 3)).toHaveLength(1);
-  const xp = liftXP(h);
-  // 12 sets ×10 + top-of-range sets (squat 8×3 + rdl 8×2 = 5) ×5 + 4 workouts ×20 + 2 PRs ×50
-  expect(xp.xp).toBe(120 + 25 + 80 + 100);
-  expect(xp.level).toBe(3);
+  // 12 sets ×10 + top-of-range sets (squat 8×3 + rdl 10×2 = 5) ×5 + 4 workouts ×20 + 2 PRs ×50
+  expect(liftXP(h).xp).toBe(120 + 25 + 80 + 100);
   expect(levelThreshold(3)).toBe(300);
-  expect(liftStreak(h, {}, new Date('2026-12-16T12:00:00'))).toMatchObject({ current: 2, best: 2, thisWeek: 0 });
-  // A missed week breaks it, unless that week is marked shoulder-not-cleared.
-  const gap = [...h.slice(0, 2), ...h.slice(2).map(w => ({ ...w, logged_at: w.logged_at.replace('2026-12-07', '2026-12-14').replace('2026-12-11', '2026-12-18') }))];
-  expect(liftStreak(gap, {}, new Date('2026-12-20T12:00:00')).current).toBe(1);
-  expect(liftStreak(gap, { pausedWeeks: ['2026-12-07'] }, new Date('2026-12-20T12:00:00')).current).toBe(2);
-  const badges = liftBadges(h, liftStreak(h, {}, new Date('2026-12-16T12:00:00')));
-  expect(badges.filter(b => b.unlocked).map(b => b.id)).toEqual(['lift1', 'pr1', 'squat135']);
+  const weeks = liftStreak(h, {}, new Date('2026-12-16T12:00:00'));
+  expect(weeks).toMatchObject({ activeWeeks: 2, thisWeek: 0 });
+  // A gap week doesn't reset anything.
+  const later = [...h, lift(5, 'upper', '2026-12-21T18:00:00', [['Bench Press', 95, [8]]]), lift(6, 'legsA', '2026-12-23T18:00:00', [['Hack Squat', 50, [8]]])];
+  expect(liftStreak(later, {}, new Date('2026-12-23T20:00:00'))).toMatchObject({ activeWeeks: 3, thisWeek: 2 });
+  expect(liftBadges(h, weeks).filter(b => b.unlocked).map(b => b.id)).toEqual(['lift1', 'pr1', 'squat135']);
 });
 
 test('strength score, dunk meter, chart series and the saved payload', () => {
-  const h = [lift(1, 'A', '2026-12-07T18:00:00', [['Barbell Squat', 135, [6, 6, 6]], ['Bench Press', 100, [8, 8, 8]], ['Chest-Supported Row', 25, [10, 10, 10]]])];
+  const h = [lift(1, 'legsA', '2026-12-07T18:00:00', [['Hack Squat', 135, [6, 6, 6]], ['Bench Press', 100, [8, 8, 8]], ['Chest-Supported Row', 25, [10, 10, 10]]])];
   const s = strengthScore(h);
   expect(s.score).toBe(Math.round(e1rm(135, 6)) + Math.round(e1rm(100, 8)));
+  expect(s.squat).toBe(Math.round(e1rm(135, 6)));
   const m = dunkMeter({ squatE1rm: 270, bodyweight: 200, startWeight: 225, goalWeight: 200 });
-  expect(m.ratio).toBeCloseTo(1.35); expect(m.weightPart).toBe(1); expect(m.stage).toBe('Rim grab');
-  expect(topSetSeries(h, EXERCISES.squat)).toEqual([expect.objectContaining({ weight: 135 })]);
-  const vol = weeklyVolume(h, 4, new Date('2026-12-10T12:00:00'));
-  expect(vol[3].volume).toBe(135 * 18 + 100 * 24 + 25 * 30 * 2);
-  const payload = workoutPayload('A', [
-    { def: EXERCISES.squat, target: { weight: 115, reps: 7 }, sets: [{ reps: 7, weight: 115, done: true }, { reps: 7, weight: 115, done: true }, { reps: 6, weight: 115, done: false }] },
-    { def: EXERCISES.bench, sets: [{ reps: 6, weight: 65, done: false }] },
-  ], new Date('2026-12-14T18:00:00Z'));
-  expect(payload).toMatchObject({ session_name: 'Lift A', total_volume: 115 * 14, logged_at: '2026-12-14T18:00:00.000Z' });
-  expect(payload.exercises).toEqual([expect.objectContaining({ name: 'Barbell Squat', sets: 2, reps: '7,7', weight: 115, target: { weight: 115, reps: 7, min: 6, max: 8 } })]);
+  expect(m.ratio).toBeCloseTo(1.35); expect(m.stage).toBe('Rim grab');
+  expect(topSetSeries(h, EXERCISES.hack)).toEqual([expect.objectContaining({ weight: 135 })]);
+  expect(weeklyVolume(h, 4, new Date('2026-12-10T12:00:00'))[3].volume).toBe(135 * 18 + 100 * 24 + 25 * 30 * 2);
+  const payload = workoutPayload('legsA', [
+    { def: EXERCISES.hack, slot: 'squat', rating: 'right', target: { weight: 50, reps: 6 }, sets: [{ reps: 7, weight: 50, done: true }, { reps: 7, weight: 50, done: true }, { reps: 6, weight: 50, done: false }] },
+    { def: EXERCISES.dbrdl, slot: 'hinge', sets: [{ reps: 8, weight: 30, done: false }] },
+  ], new Date('2026-12-21T18:00:00Z'));
+  expect(payload).toMatchObject({ session_name: 'Legs A', total_volume: 50 * 14, logged_at: '2026-12-21T18:00:00.000Z' });
+  expect(payload.exercises).toEqual([expect.objectContaining({ name: 'Hack Squat', slot: 'squat', rating: 'right', sets: 2, reps: '7,7', weight: 50, target: { weight: 50, reps: 6, min: 6, max: 10 } })]);
 });

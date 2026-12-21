@@ -14,7 +14,7 @@ test('level card shows level, XP bar and streak', async () => {
   await flush(() => root.render(<LevelCard history={h}/>));
   expect(div.textContent).toMatch(/Level \d/);
   expect(div.querySelector('[role="progressbar"]')).toBeTruthy();
-  expect(div.textContent).toContain('week streak');
+  expect(div.textContent).toContain('active week');
 });
 
 test('strength progress charts the top set per exercise and weekly volume', async () => {
@@ -34,17 +34,25 @@ test('dunk meter fills from squat strength and bodyweight, and asks for a weekly
   expect(log).toHaveBeenCalled();
 });
 
-test('Today and the week follow the fixed schedule', async () => {
+test('Today shows the next session in full; the week shows the queue, not fixed days', async () => {
   const start = jest.fn();
   const monday = new Date('2026-12-21T09:00:00');
-  await flush(() => root.render(<TodayPlanCard history={h} cardioSessions={[]} shoulderCleared onStartLift={start} now={monday}/>));
-  expect(div.textContent).toContain('Workout A');
-  expect(div.textContent).toContain('First up: Barbell Squat 135 lb × 7');
-  await flush(() => [...div.querySelectorAll('button')].find(b => b.textContent === 'Start Workout A').click());
-  expect(start).toHaveBeenCalledWith('A');
-  await flush(() => root.render(<TodayPlanCard history={h} cardioSessions={[]} shoulderCleared={false} onStartLift={start} onBrowse={() => {}} now={monday}/>));
-  expect(div.textContent).toContain('Lifting starts once your shoulder is cleared');
-  await flush(() => root.render(<WeekPlan history={h} cardioSessions={[]} shoulderCleared onStartLift={start} now={monday}/>));
-  const rows = [...div.querySelectorAll('.week-row strong:first-child')].map(n => n.textContent);
-  expect(rows).toEqual(['Lift A', 'Basketball', 'Rest or easy walk', 'Basketball', 'Lift B', 'Shabbat', 'Family / light']);
+  await flush(() => root.render(<TodayPlanCard history={[]} cardioSessions={[]} gameDows={[4]} onStartLift={start} now={monday}/>));
+  expect(div.querySelector('h2').textContent).toBe('Legs A · quad focus');
+  expect(div.textContent).toContain('Hack Squat · 4 × 6–10');
+  expect(div.textContent).toContain('50 lb plates · first time, light start');
+  expect(div.textContent).toContain('Bulgarian Split Squat · 2 × 8/side');
+  await flush(() => [...div.querySelectorAll('button')].find(b => b.textContent === 'Wiped').click());
+  expect(div.textContent).toContain('45 lb plates');
+  await flush(() => [...div.querySelectorAll('button')].find(b => b.textContent === 'Start Legs A').click());
+  expect(start).toHaveBeenCalledWith('legsA', { readiness: 'wiped' });
+  // Wednesday before a Thursday game: Upper, with the reason.
+  await flush(() => root.render(<TodayPlanCard key="wed" history={[]} cardioSessions={[]} gameDows={[4]} onStartLift={start} now={new Date('2026-12-23T09:00:00')}/>));
+  expect(div.textContent).toContain('Game tomorrow — legs stay fresh.');
+  expect(div.querySelector('h2').textContent).toBe('Upper Body · compounds first');
+  await flush(() => root.render(<WeekPlan history={[]} cardioSessions={[]} gameDows={[4]} pickupDows={[2]} onStartLift={start} now={monday}/>));
+  expect([...div.querySelectorAll('.week-queue li strong')].map(n => n.textContent)).toEqual(['Legs A', 'Upper Body', 'Legs B', 'Upper Body']);
+  expect(div.textContent).toContain('Nothing is missed');
+  expect(div.textContent).toContain('Pickup day');
+  expect(div.textContent).toContain('Game day');
 });

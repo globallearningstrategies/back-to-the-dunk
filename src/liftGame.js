@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { beep, vibrate } from './model';
 import { Confetti } from './ui';
-import { EXERCISES, liftXP, liftStreak, strengthScore, dunkMeter, bests, topSetSeries, weeklyVolume, personalRecords } from './lifting';
+import { EXERCISES, liftXP, liftStreak, strengthScore, dunkMeter, bests, topSetSeries, weeklyVolume, personalRecords, unitOf } from './lifting';
 
 /* Gamification UI for the lifting plan: level + XP bar, PR celebration,
    strength charts, and the "Rim grab → Dunk" meter. Just you — no social. */
@@ -23,7 +23,7 @@ export function LevelCard({ history, streakOptions, compact = false, onOpen }) {
       </div>
     </div>
     {!compact && <p className="engine-muted">+10 XP per set · +5 when you hit the top of the range · +50 for a PR · +20 for finishing a workout.</p>}
-    <div className="lvl-streak"><span aria-hidden="true">🔥</span> <strong>{streak.current}-week streak</strong> <span className="engine-muted">· this week {Math.min(2, streak.thisWeek)}/2 lift days{streak.best > streak.current ? ` · best ${streak.best}` : ''}</span></div>
+    <div className="lvl-streak"><span aria-hidden="true">📅</span> <strong>{streak.activeWeeks} active {streak.activeWeeks === 1 ? 'week' : 'weeks'}</strong> <span className="engine-muted">· {streak.thisWeek} {streak.thisWeek === 1 ? 'session' : 'sessions'} this week · weeks with 2+ sessions add up and never reset</span></div>
   </section>;
 }
 
@@ -88,8 +88,13 @@ function VolumeBars({ weeks }) {
 }
 
 export function StrengthProgress({ history }) {
-  const charted = ['squat', 'bench', 'row', 'rdl', 'lat', 'incline'];
-  const [ex, setEx] = useState('squat');
+  // Chart the exercises you've actually logged (most sessions first), else the plan's defaults.
+  const charted = useMemo(() => {
+    const logged = Object.values(EXERCISES).map(d => ({ id: d.id, n: topSetSeries(history, d).length })).filter(x => x.n > 0).sort((a, b) => b.n - a.n).map(x => x.id).slice(0, 8);
+    return logged.length ? logged : ['hack', 'bench', 'row', 'rdl'];
+  }, [history]);
+  const [picked, setEx] = useState(null);
+  const ex = picked && charted.includes(picked) ? picked : charted[0];
   const def = EXERCISES[ex];
   const series = useMemo(() => topSetSeries(history, def), [history, def]);
   const weeks = useMemo(() => weeklyVolume(history, 8), [history]);
@@ -100,13 +105,13 @@ export function StrengthProgress({ history }) {
     <section className="engine-card" aria-label="Strength score">
       <span className="engine-label">Strength score</span>
       <div className="engine-row"><div className="engine-number">{score.score}</div><span className="engine-muted" style={{ textAlign: 'right' }}>{prs.length} PR{prs.length === 1 ? '' : 's'} so far</span></div>
-      <p className="engine-muted">Your estimated one-rep maxes added up: {score.parts.map(p => `${p.name.replace('Barbell ', '')} ${p.e1rm || '—'}`).join(' + ')}. It rises every time one of them does.</p>
+      <p className="engine-muted">Your best estimated one-rep maxes added up: {score.parts.map(p => `${p.name} ${p.e1rm || '—'}`).join(' + ')} (squat = barbell, safety-bar, hack or Smith; press = barbell bench or floor press; hinge = Romanian or trap-bar deadlift). It rises every time one of them does.</p>
     </section>
     <section className="engine-card" aria-label="Lift progress">
       <span className="engine-label">Top set over time</span>
-      <div className="engine-chips" role="group" aria-label="Exercise">{charted.map(id => <button key={id} className="engine-chip" aria-pressed={ex === id} onClick={() => setEx(id)}>{EXERCISES[id].name.replace('Barbell ', '').replace('Incline Dumbbell Press', 'Incline press').replace('Chest-Supported Row', 'Row').replace('Romanian Deadlift', 'RDL')}</button>)}</div>
-      <h3 style={{ margin: '6px 0 0' }}>{def.name}{best[ex] ? <span className="engine-muted"> · best {best[ex].weight} {def.kind === 'dumbbell' ? 'lb each' : 'lb'}</span> : null}</h3>
-      <LineChart points={series} unit={def.kind === 'dumbbell' ? 'lb each' : 'lb'} label={def.name}/>
+      <div className="engine-chips" role="group" aria-label="Exercise">{charted.map(id => <button key={id} className="engine-chip" aria-pressed={ex === id} onClick={() => setEx(id)}>{EXERCISES[id].name}</button>)}</div>
+      <h3 style={{ margin: '6px 0 0' }}>{def.name}{best[ex] ? <span className="engine-muted"> · best {best[ex].weight} {unitOf(def)}</span> : null}</h3>
+      <LineChart points={series} unit={unitOf(def)} label={def.name}/>
     </section>
     <section className="engine-card" aria-label="Weekly volume">
       <span className="engine-label">Total volume per week</span>
@@ -118,10 +123,10 @@ export function StrengthProgress({ history }) {
 }
 
 export function DunkMeter({ history, weightLog = [], body = {}, onLogWeight }) {
-  const best = bests(history);
+  const squatE1rm = strengthScore(history).squat;
   const latest = weightLog[0];
   const bodyweight = latest ? Number(latest.weight) : Number(body.weightLbs) || null;
-  const m = dunkMeter({ squatE1rm: best.squat ? best.squat.e1rm : 0, bodyweight, startWeight: Number(body.startWeight) || 225, goalWeight: Number(body.goalWeight) || 200 });
+  const m = dunkMeter({ squatE1rm, bodyweight, startWeight: Number(body.startWeight) || 225, goalWeight: Number(body.goalWeight) || 200 });
   const stale = !latest || Date.now() - new Date(latest.logged_at).getTime() > 7 * 86400000;
   return <section className="engine-card" aria-label="Rim grab to dunk">
     <span className="engine-label">Back to the dunk</span>
