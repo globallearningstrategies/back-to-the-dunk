@@ -44,3 +44,18 @@ test('the chart switches ranges, keeps the goal line in view and shows the lates
   expect(div.querySelector('[aria-label="Year by year"]').textContent).toContain('2019');
   await act(async () => root.unmount()); div.remove();
 });
+
+test('estimated history fills only time before real weigh-ins and is flagged', () => {
+  const { historySeries, yearSummary, rangeStats } = require('./weightHistory');
+  const log = [{ weight: 240, logged_at: '2019-10-17T11:00:00Z' }, { weight: 238, logged_at: '2019-10-20T11:00:00Z' }];
+  const est = { points: [['2017-02-10', 243], ['2018-06-01', 241], ['2019-11-01', 999]] };
+  const s = historySeries(log, est);
+  expect(s.filter(p => p.est).map(p => p.w)).toEqual([243, 241]);
+  expect(s[s.length - 1].est).toBeUndefined();
+  const years = yearSummary(s);
+  expect(years.find(y => y.year === 2017)).toMatchObject({ estimated: true, count: 0 });
+  expect(years.find(y => y.year === 2019)).toMatchObject({ estimated: false, count: 2 });
+  const st = rangeStats(s);
+  expect(st.hi.w).toBe(240); expect(st.count).toBe(2); expect(st.estimated).toBe(true);
+  expect(historySeries(log, null)).toHaveLength(2);
+});

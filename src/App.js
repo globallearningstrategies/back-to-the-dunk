@@ -252,6 +252,7 @@ export function AccountApp({ userId, userEmail }) {
   // Body stats + protein log + calorie log (localStorage-backed)
   const bodyStats = cloud.get('body', DEFAULT_BODY);
   const setBodyStats = next => cloud.set('body', next, DEFAULT_BODY);
+  const weightEstimates = cloud.get('weightEstimates', null);
   const proteinLog = cloud.get('protein', {});
   const setProteinLog = next => cloud.set('protein', next, {});
   const calorieLog = cloud.get('calories', {});
@@ -717,7 +718,7 @@ export function AccountApp({ userId, userEmail }) {
         {tab === "stats" && <EngineProgress strength={<><LevelCard history={history} streakOptions={streakOptions} onOpen={()=>setAwardsOpen(true)}/><StrengthProgress history={history}/><DunkMeter history={history} weightLog={weightLog} body={bodyStats} onLogWeight={()=>setTab('weight')}/></>} zoneTwo={<ZoneTwoCard all={all} preferences={preferences} age={bodyStats.age} onLog={()=>setWalkState({open:true,pace:'brisk'})}/>} all={all} cardioSessions={cardioSessions} preferences={preferences} courtRatings={courtRatings} onRate={rateCourt} onSettings={()=>setTab("settings")} onEditGame={g=>setLoggerState({open:true,editing:g})} insights={(games, season)=><GameInsights pregame={pregame} cardioSessions={games} seasonName={season.id==='all'?null:season.name} all={all} ratings={courtRatings} onEditGame={g=>setLoggerState({open:true,editing:g})}/>} shooting={<ShootingCard log={shooting} onLog={()=>setShotState({open:true})} onLogFt={()=>setShotState({open:true,kind:'ft'})}/>} extra={<><WeekRecap recap={recap}/><ConditioningTestCard tests={conditioningTests(dynoSaved, cardioSessions)} onStart={openConditioningTest}/></>}><LoadBoundary><StatsTab history={history} weightLog={weightLog} cardioSessions={cardioSessions} legsLog={legsLog} /></LoadBoundary></EngineProgress>}
 
         {/* ── WEIGHT ── */}
-        {tab === "weight" && <WeightScreen weightLog={weightLog} body={bodyStats} busy={busy} onLog={logWeight} onDelete={deleteWeight} onEditGoal={()=>{setTab('settings');window.scrollTo({top:0,behavior:'auto'});}}/>}
+        {tab === "weight" && <WeightScreen weightLog={weightLog} weightEstimates={weightEstimates} body={bodyStats} busy={busy} onLog={logWeight} onDelete={deleteWeight} onEditGoal={()=>{setTab('settings');window.scrollTo({top:0,behavior:'auto'});}}/>}
 
         {/* ── PLAN ── */}
         {tab === "goals" && <>

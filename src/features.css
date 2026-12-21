@@ -204,6 +204,9 @@
 .wh-key-trend { width: 16px; height: 3px; border-radius: 2px; background: var(--action); display: inline-block; }
 .wh-key-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--secondary); opacity: .6; display: inline-block; }
 .wh-key-goal { width: 16px; border-top: 2px dashed #2f9e44; display: inline-block; }
+.wh-est { fill: none; stroke: var(--action); stroke-width: 2; stroke-dasharray: 4 4; opacity: .55; stroke-linejoin: round; }
+.wh-key-est { width: 16px; border-top: 2px dashed var(--action); opacity: .6; display: inline-block; }
+.wh-est-tag { display: block; font-size: 10px; font-weight: 500; color: var(--secondary); }
 .wh-stats { margin-top: 4px; }
 .wh-years { margin-top: 8px; font-variant-numeric: tabular-nums; }
 .wh-year { display: grid; grid-template-columns: 52px 1fr 64px 52px; gap: 8px; padding: 9px 0; border-top: 1px solid var(--line); font-size: 14px; align-items: baseline; }

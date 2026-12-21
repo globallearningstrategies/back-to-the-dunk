@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { daysAgo, weightProjection } from './model';
-import { WeightHistoryChart, YearByYear } from './weightHistory';
+import { WeightHistoryChart, YearByYear, historySeries } from './weightHistory';
 
 /* Weight — progress from your own starting weight toward your own goal, both
    set in Settings. Defaults match the original 225 → 200 plan. */
@@ -11,9 +11,10 @@ export const weightGoalOf = body => ({
 });
 const fmt = n => (Math.round(n * 10) / 10).toString();
 
-export function WeightScreen({ weightLog, body, busy, onLog, onDelete, onEditGoal }) {
+export function WeightScreen({ weightLog, weightEstimates, body, busy, onLog, onDelete, onEditGoal }) {
   const [input, setInput] = useState('');
   const [shown, setShown] = useState(20);
+  const histStart = useMemo(() => { const h = historySeries(weightLog, weightEstimates); return h.length ? new Date(h[0].t).getFullYear() : ''; }, [weightLog, weightEstimates]);
   const { start, goal } = weightGoalOf(body);
   const losing = start >= goal;
   const cur = weightLog[0] ? Number(weightLog[0].weight) : null;
@@ -46,8 +47,8 @@ export function WeightScreen({ weightLog, body, busy, onLog, onDelete, onEditGoa
         <button className="engine-button primary" type="submit" disabled={busy || !input}>Log</button>
       </div>
     </form>
-    {weightLog.length >= 2 && <section className="engine-card" aria-label="Weight history"><span className="engine-label">Weight history · {new Date(weightLog[weightLog.length - 1].logged_at).getFullYear()}–now</span><WeightHistoryChart log={weightLog} goal={goal}/></section>}
-    <YearByYear log={weightLog}/>
+    {weightLog.length >= 2 && <section className="engine-card" aria-label="Weight history"><span className="engine-label">Weight history · {histStart}–now</span><WeightHistoryChart log={weightLog} goal={goal} estimates={weightEstimates}/></section>}
+    <YearByYear log={weightLog} estimates={weightEstimates}/>
     {weightLog.length > 0 && <div className="engine-label" style={{ margin: '18px 4px 8px' }}>Recent weigh-ins</div>}
     {weightLog.length > 0 && <div className="engine-feed">{weightLog.slice(0, shown).map((e, i) => {
       const prev = weightLog[i + 1], delta = prev ? Number(e.weight) - Number(prev.weight) : null;
