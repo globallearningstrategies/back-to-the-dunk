@@ -62,6 +62,10 @@ export function loadHint(def, w) {
   return `${eachSideText(w)}.`;
 }
 
+// Machines whose empty arms weigh something: shown for information only —
+// logs, progression and PRs stay on the plates added.
+export const machineTotal = (def, w) => def.armWeight ? `${w || 0} lb plates + ${def.armWeight * 2} lb machine = ${(w || 0) + def.armWeight * 2} lb total` : null;
+
 /* The coach's one instruction right now. */
 export function coachStep({ def, entry, ramp, weight, isLast, nextDef, needsRating }) {
   const warm = entry.warm || [];
@@ -220,6 +224,7 @@ export function LiftWorkout({ draft, history, onSave, onRest, onExit, busy }) {
           {entry.target && weight !== entry.target.weight && <button className="engine-link" onClick={() => setWeight(entry.target.weight)}>Reset to {entry.target.weight}</button>}
         </div>
         {def.kind === 'weighted' || def.oneEnd ? <p className="plate-bodyweight">{def.oneEnd ? `${weight} lb of plates on the bar end` : loadText(def, weight)}</p> : <WeightVisual kind={visualKind(def)} weight={weight} bar={def.kind === 'machine' ? 0 : undefined}/>}
+        {machineTotal(def, weight) && <p className="engine-muted lift-machine-total">{machineTotal(def, weight)}</p>}
       </>}
 
       <div className="lift-sets">{entry.sets.map((s, i) => <div className={`lift-set${s.done ? ' done' : ''}`} key={i}>
