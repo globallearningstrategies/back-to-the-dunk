@@ -6,7 +6,7 @@ import { GUIDE } from './coachGuide';
 import { isIosHomeApp, phoneTimerReady, phoneTimerUrl } from './PhoneTimer';
 import { floatSupported, prepareFloat, openFloat, closeFloat, isFloating, onFloatChange, restOver } from './floatTimer';
 import { EXERCISES, SESSIONS, MAX_FINISHERS, XP, exerciseHistory, prescribe, progressionLine, ruleText, workoutPayload,
-  sessionExercises, slotDef, wipedLoad, rampSets, unitOf, loadText, schemeText, stepOf } from './lifting';
+  sessionExercises, slotDef, wipedLoad, deloadLoad, deloadSets, rampSets, unitOf, loadText, schemeText, stepOf } from './lifting';
 
 /* A plan session in the gym: one exercise per screen, the prescription at the
    top ("Last time → Today"), today's weight with ± and a plate drawing, big
@@ -20,11 +20,12 @@ const READINESS = [['fresh', 'Fresh'], ['normal', 'Normal'], ['wiped', 'Wiped']]
 const visualKind = def => def.kind === 'machine' ? 'barbell' : def.kind === 'weighted' ? 'bodyweight' : def.kind;
 
 export function exercisesFor(flow, history = []) {
-  return sessionExercises(flow.session, { choice: flow.choice || {}, finishers: flow.readiness === 'wiped' ? [] : (flow.finishers || []), history });
+  return sessionExercises(flow.session, { choice: flow.choice || {}, finishers: ['wiped', 'deload'].includes(flow.readiness) ? [] : (flow.finishers || []), history });
 }
 
 export function todaysLoad(def, history, { readiness = 'normal', micro = false } = {}) {
   const p = prescribe(def, exerciseHistory(history, def), { micro });
+  if (readiness === 'deload') return { p: { ...p, sets: deloadSets(p.sets || def.sets), reps: def.min }, weight: deloadLoad(def, p) };
   const weight = readiness === 'wiped' ? wipedLoad(def, p.weight, micro) : p.weight;
   return { p, weight };
 }
@@ -68,7 +69,7 @@ export function loadHint(def, w) {
 export const machineTotal = (def, w) => def.armWeight ? `${w || 0} lb plates + ${def.armWeight * 2} lb machine = ${(w || 0) + def.armWeight * 2} lb total` : null;
 
 /* The coach's one instruction right now. */
-export function coachStep({ def, entry, ramp, weight, isLast, nextDef, needsRating }) {
+export function coachStep({ def, entry, ramp, weight, isLast, nextDef, needsRating, deload }) {
   const warm = entry.warm || [];
   const r = ramp.findIndex((_, i) => !warm[i]);
   if (r >= 0 && !entry.sets.some(x => x.done)) return { key: `w${r}`, title: `Warm-up ${r + 1} of ${ramp.length}: ${ramp[r].reps} easy reps at ${loadText(def, ramp[r].weight)}`,
@@ -77,7 +78,7 @@ export function coachStep({ def, entry, ramp, weight, isLast, nextDef, needsRati
   const n = entry.sets.length;
   const side = def.perSide ? ' on each side' : '';
   if (k === 0) return { key: 's0', title: `Set 1 of ${n}: ${entry.sets[0].reps} reps${side} at ${loadText(def, weight)}`,
-    detail: `${loadHint(def, weight)} Stop when you have 1–2 good reps left. Then tap Done.`, say: `${def.name}. Set 1 of ${n}. ${entry.sets[0].reps} reps${side}.` };
+    detail: `${loadHint(def, weight)} ${deload ? 'It should feel easy. That’s the point this week.' : 'Stop when you have 1–2 good reps left.'} Then tap Done.`, say: `${def.name}. Set 1 of ${n}. ${entry.sets[0].reps} reps${side}.` };
   if (k > 0) return { key: `s${k}`, title: `Set ${k + 1} of ${n}: ${entry.sets[k].reps} reps${side}`,
     detail: `Rest ${fmtRest(def.rest)} first — the timer is at the bottom. Same weight. Then go.`, say: `Nice. Rest, then set ${k + 1}. ${entry.sets[k].reps} reps.` };
   if (needsRating) return { key: 'rate', title: 'All sets done! How did that feel?', detail: 'Tap Easy, Right or Too hard below. The app picks your next weight from it.', say: 'All sets done. How did that feel?' };
@@ -119,6 +120,7 @@ export function LiftWorkout({ draft, history, onSave, onRest, onExit, busy }) {
   const entry = flow.entries[def.id] || freshEntry(def, history, flow);
   const sessions = useMemo(() => exerciseHistory(history, def), [history, def]);
   const p = useMemo(() => prescribe(def, sessions, { micro: flow.micro }), [def, sessions, flow.micro]);
+  const deload = flow.readiness === 'deload';
   const line = progressionLine(def, p);
   const [xpFlash, setXpFlash] = useState(null);
   const [error, setError] = useState('');
@@ -154,14 +156,14 @@ export function LiftWorkout({ draft, history, onSave, onRest, onExit, busy }) {
   const ramp = index === 0 && !item.finisher ? rampSets(def, weight) : [];
   const nextItem = list[index + 1];
   const step = reviewing ? null : coachStep({ def, entry, ramp, weight, isLast: index === list.length - 1, nextDef: nextItem && nextItem.def,
-    needsRating: entry.firstTime && def.kind !== 'bodyweight' && !entry.rating });
+    deload, needsRating: !deload && entry.firstTime && def.kind !== 'bodyweight' && !entry.rating });
   const sayKey = step ? `${def.id}:${step.key}` : null;
   useEffect(() => { if (step && sayKey) speak(step.say); }, [sayKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const toggleWarm = i => { const warm = [...(entry.warm || [])]; warm[i] = !warm[i]; setEntry({ ...entry, warm }); if (warm[i]) { beep(660, 0.04, 0.1); vibrate(10); } };
   const save = async () => {
     const date = when ? new Date(when) : new Date();
     if (!Number.isFinite(date.getTime()) || date > new Date()) { setError('Choose a date and time that has already happened.'); return; }
-    const payload = workoutPayload(flow.session, entries, date);
+    const payload = workoutPayload(flow.session, entries, date, { deload });
     if (!payload.exercises.length) { setError('Finish at least one set to save this session.'); return; }
     setError('');
     await onSave(payload);
@@ -170,7 +172,7 @@ export function LiftWorkout({ draft, history, onSave, onRest, onExit, busy }) {
   return <section className="lift" aria-label={`${session.name} in progress`}>
     <div className="lift-top">
       <button className="engine-link" onClick={onExit}>Pause</button>
-      <span className="engine-label">{session.name}{flow.readiness === 'wiped' ? ' · wiped −10%' : ''}</span>
+      <span className="engine-label">{session.name}{flow.readiness === 'wiped' ? ' · wiped −10%' : deload ? ' · deload' : ''}</span>
       <span className="engine-muted">{reviewing ? 'Review' : `${index + 1} / ${list.length}`}</span>
     </div>
     <div className="lift-dots" aria-hidden="true">{list.map((x, i) => {
@@ -202,13 +204,13 @@ export function LiftWorkout({ draft, history, onSave, onRest, onExit, busy }) {
       {DRAWINGS[def.id] && <p className="coach-find"><strong>Look for:</strong> {DRAWINGS[def.id].find}</p>}
       <CoachCard step={step} onRepeat={() => speak(step.say)}/>
       <p className="engine-muted lift-scheme">{entry.sets.length} sets × {def.min === def.max ? def.min : `${def.min}–${def.max}`} reps{def.perSide ? ' per side' : ''} · rest {fmtRest(def.rest)}{item.finisher ? ' · optional finisher' : ''}</p>
-      <p className="lift-effort">{def.effort}{def.note ? <span className="engine-muted"> {def.note}</span> : null}</p>
+      <p className="lift-effort">{deload ? 'Easy on purpose: stop with 4 or more reps left.' : def.effort}{def.note ? <span className="engine-muted"> {def.note}</span> : null}</p>
       <HowTo id={def.id} open={!!entry.firstTime}/>
 
       <div className="lift-prescription" aria-label="Today's prescription">
         <div className="lift-last">{line.last}</div>
-        <div className="lift-today">→ {line.today}{flow.readiness === 'wiped' && weight !== p.weight && def.kind !== 'bodyweight' ? ` · wiped: ${loadText(def, weight)}` : ''}</div>
-        {ruleText(def, p) && <div className="engine-muted">{ruleText(def, p)}</div>}
+        <div className="lift-today">→ {deload ? `Deload: ${def.kind === 'bodyweight' ? '' : `${loadText(def, entry.target?.weight ?? weight)} × `}${def.min}` : line.today}{flow.readiness === 'wiped' && weight !== p.weight && def.kind !== 'bodyweight' ? ` · wiped: ${loadText(def, weight)}` : ''}</div>
+        {deload ? <div className="engine-muted">Fewer sets, lighter weight. Next week continues from your normal weight.</div> : ruleText(def, p) && <div className="engine-muted">{ruleText(def, p)}</div>}
       </div>
 
       {ramp.length > 0 && <div className="lift-ramp" aria-label="Warm-up sets">
@@ -236,7 +238,7 @@ export function LiftWorkout({ draft, history, onSave, onRest, onExit, busy }) {
       </div>)}</div>
       <button className="engine-link" onClick={addSet}>+ Add a set</button>
 
-      {entry.firstTime && def.kind !== 'bodyweight' && allDone && <div className="lift-rate" role="group" aria-label="How did the top set feel">
+      {!deload && entry.firstTime && def.kind !== 'bodyweight' && allDone && <div className="lift-rate" role="group" aria-label="How did the top set feel">
         <p><strong>How did that last set feel?</strong> The app sets your next load from this.</p>
         <div className="engine-chips">{[['easy', 'Easy'], ['right', 'Right'], ['hard', 'Too hard']].map(([k, t]) =>
           <button key={k} className="engine-chip" aria-pressed={entry.rating === k} onClick={() => setEntry({ ...entry, rating: k })}>{t}</button>)}</div>
@@ -299,7 +301,7 @@ export function LiftRestTimer({ seconds, startedAt, onClose, onAdjust, onPhoneSe
    options per slot before starting). */
 export function SessionPreview({ sessionId, history, readiness = 'normal', micro = false, choice = {}, finishers = [], onChoice }) {
   const s = SESSIONS[sessionId];
-  const list = sessionExercises(sessionId, { choice, finishers: readiness === 'wiped' ? [] : finishers, history });
+  const list = sessionExercises(sessionId, { choice, finishers: ['wiped', 'deload'].includes(readiness) ? [] : finishers, history });
   return <ol className="lift-list">
     {list.map((x, i) => {
       const { p, weight } = todaysLoad(x.def, history, { readiness, micro });
@@ -307,8 +309,8 @@ export function SessionPreview({ sessionId, history, readiness = 'normal', micro
       return <li className="lift-preview lift-preview-art" key={x.slot}>
         <ExerciseArt id={x.def.id} size="thumb" animate={false} label={`${x.def.name} drawing`}/>
         <div className="lift-preview-body">
-        <div className="lift-preview-head"><span className="lift-step-n">{i + 1}</span><strong>{x.def.name}</strong><span className="engine-muted"> · {schemeText(x.def)}</span></div>
-        <div className="lift-preview-load">{loadText(x.def, weight)}{p.firstTime ? ' · first time, light start' : ''}</div>
+        <div className="lift-preview-head"><span className="lift-step-n">{i + 1}</span><strong>{x.def.name}</strong><span className="engine-muted"> · {readiness === 'deload' ? `${p.sets} × ${p.reps}${x.def.perSide ? '/side' : ''}` : schemeText(x.def)}</span></div>
+        <div className="lift-preview-load">{loadText(x.def, weight)}{p.firstTime ? ' · first time, light start' : readiness === 'deload' && x.def.kind !== 'bodyweight' ? ' · lighter this week' : ''}</div>
         {!p.firstTime && <div className="engine-muted">Last time: {loadText(x.def, p.last.weight)} × {p.last.sets.map(z => z.reps).join(', ')}</div>}
         {ramp.length > 0 && <div className="engine-muted">Warm-up: {ramp.map(r => `${r.reps} × ${r.weight}`).join(', ')}</div>}
         {onChoice && x.options.length > 1 && <label className="lift-option">Option<select aria-label={`${x.label} option`} value={x.def.id} onChange={e => onChoice(x.slot, e.target.value)}>
@@ -328,12 +330,21 @@ export function ReadinessPicker({ value = 'normal', onChange }) {
   </div>;
 }
 
+export function DeloadNote({ deload, onSkip }) {
+  return <div className="deload-note" role="note">
+    <strong>Deload week</strong>
+    <p>{deload.reason} This week is lighter on purpose: about half the sets, about 20% less weight, no finishers. Your body catches up, and next week you continue from your normal weights.</p>
+    {onSkip && <button className="engine-link" onClick={onSkip}>Not this week, train normally</button>}
+  </div>;
+}
+
 /* Train tab card: next session by default, any session on request. */
-export function LiftPlanCard({ history, nextSession = 'legsA', micro = false, onStart, resumeSession, onResume }) {
+export function LiftPlanCard({ history, nextSession = 'legsA', micro = false, deload, onSkipDeload, onStart, resumeSession, onResume }) {
   const [sessionId, setSessionId] = useState(nextSession);
   const lastNext = useRef(nextSession);
   useEffect(() => { if (lastNext.current !== nextSession) { lastNext.current = nextSession; setSessionId(nextSession); } }, [nextSession]);
-  const [readiness, setReadiness] = useState('normal');
+  const [feel, setReadiness] = useState('normal');
+  const readiness = deload && deload.active ? 'deload' : feel;
   const [choice, setChoice] = useState({});
   const [finishers, setFinishers] = useState([]);
   const s = SESSIONS[sessionId];
@@ -345,9 +356,9 @@ export function LiftPlanCard({ history, nextSession = 'legsA', micro = false, on
     </div>
     <h2>{s.title}</h2>
     <p className="engine-muted">Warm-up: {s.warmup}</p>
-    <ReadinessPicker value={readiness} onChange={setReadiness}/>
+    {readiness === 'deload' ? <DeloadNote deload={deload} onSkip={onSkipDeload}/> : <ReadinessPicker value={readiness} onChange={setReadiness}/>}
     <SessionPreview sessionId={sessionId} history={history} readiness={readiness} micro={micro} choice={choice} finishers={finishers} onChoice={(slot, id) => setChoice({ ...choice, [slot]: id })}/>
-    {s.finishers && readiness !== 'wiped' && <div className="lift-finishers">
+    {s.finishers && !['wiped', 'deload'].includes(readiness) && <div className="lift-finishers">
       <span className="engine-label">Optional finishers · up to {MAX_FINISHERS}, only if time and energy remain</span>
       {s.finishers.map(id => <label key={id} className="lift-toggle"><input type="checkbox" checked={finishers.includes(id)} onChange={e => toggleFin(id, e.target.checked)}/> {EXERCISES[id].name} {schemeText(EXERCISES[id])}</label>)}
     </div>}

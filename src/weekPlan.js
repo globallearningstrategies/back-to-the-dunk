@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { SESSIONS, CONDITIONING, SAMPLE_WEEKS, DEFAULT_GAME_DOWS, DEFAULT_PICKUP_DOWS, todayPlan, isPlanWorkout, weekStartOf } from './lifting';
-import { SessionPreview, ReadinessPicker } from './LiftWorkout';
+import { SESSIONS, CONDITIONING, SAMPLE_WEEKS, DEFAULT_GAME_DOWS, DEFAULT_PICKUP_DOWS, todayPlan, isPlanWorkout, weekStartOf, DELOAD } from './lifting';
+import { SessionPreview, ReadinessPicker, DeloadNote } from './LiftWorkout';
 
 /* Sequence, not calendar: sessions rotate Legs A → Upper → Legs B → Upper
    and the next one is simply whatever comes next, whenever you open the app.
@@ -17,9 +17,10 @@ function doneOn(day, { history, cardioSessions }) {
   return { lifts, walks, games, other };
 }
 
-export function TodayPlanCard({ history, cardioSessions, gameDows = DEFAULT_GAME_DOWS, micro = false, hasDraft, draftLabel, onResume, onStartLift, onWalk, onWarmup, now = new Date() }) {
+export function TodayPlanCard({ history, cardioSessions, gameDows = DEFAULT_GAME_DOWS, micro = false, deload, onSkipDeload, hasDraft, draftLabel, onResume, onStartLift, onWalk, onWarmup, now = new Date() }) {
   const plan = todayPlan({ history, cardioSessions, gameDows, now });
-  const [readiness, setReadiness] = useState('normal');
+  const [feel, setReadiness] = useState('normal');
+  const readiness = deload && deload.active ? 'deload' : feel;
   const [override, setOverride] = useState(false);
   const label = <span className="engine-label">Today · {now.toLocaleDateString(undefined, { weekday: 'long' })}</span>;
   if (hasDraft) return <section className="engine-card today-plan" aria-label="Today's plan">
@@ -54,14 +55,32 @@ export function TodayPlanCard({ history, cardioSessions, gameDows = DEFAULT_GAME
     <h2>{s.title}</h2>
     {plan.reason && <p className="lift-reason">{plan.reason}</p>}
     <p className="engine-muted">Warm-up: {s.warmup}</p>
-    <ReadinessPicker value={readiness} onChange={setReadiness}/>
+    {readiness === 'deload' ? <DeloadNote deload={deload} onSkip={onSkipDeload}/> : <ReadinessPicker value={readiness} onChange={setReadiness}/>}
     <SessionPreview sessionId={sessionId} history={history} readiness={readiness} micro={micro}/>
     <button className="engine-button primary lift-big" onClick={() => onStartLift(sessionId, { readiness })}>Start {s.name}</button>
     {gameToday && !game && onWarmup && <button className="engine-link" onClick={onWarmup}>Game tonight? Game warm-up</button>}
   </section>;
 }
 
-export function WeekPlan({ history, cardioSessions, gameDows = DEFAULT_GAME_DOWS, pickupDows = DEFAULT_PICKUP_DOWS, onStartLift, onWarmup, onWalk, now = new Date() }) {
+const shortDate = d => d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+function DeloadCard({ deload, onStart, onSkip }) {
+  const sunday = new Date(deload.ends); sunday.setDate(sunday.getDate() - 1);
+  if (deload.active) return <section className="engine-card" aria-label="Deload">
+    <span className="engine-label">Through Sunday, {shortDate(sunday)}</span>
+    <DeloadNote deload={deload} onSkip={onSkip}/>
+    <p className="engine-muted">Keep cardio easy too: walks are great, skip sprints, and play games at an easy pace if you can.</p>
+  </section>;
+  return <section className="engine-card" aria-label="Deload">
+    <span className="engine-label">Next deload week</span>
+    <h2>Week of {shortDate(deload.next)}</h2>
+    <div className="deload-dots" role="img" aria-label={`${deload.weeks} of ${DELOAD.due} training weeks done`}>{Array.from({ length: DELOAD.due }, (_, i) => <i key={i} data-done={i < deload.weeks ? 'true' : undefined}/>)}</div>
+    <p className="engine-muted">{deload.postponed ? `Postponed this week. ${deload.overdue ? `You’re ${deload.weeks} weeks in, so don’t put it off again.` : 'It comes back on Monday.'}`
+      : `${deload.weeks} of ${DELOAD.due} training weeks done. It starts by itself, or sooner (after ${DELOAD.early} weeks) if your lifts stall. A week with no lifting counts as a break and restarts the count.`}</p>
+    <button className="engine-button" onClick={onStart}>Start a deload now</button>
+  </section>;
+}
+
+export function WeekPlan({ history, cardioSessions, gameDows = DEFAULT_GAME_DOWS, pickupDows = DEFAULT_PICKUP_DOWS, deload, onStartDeload, onSkipDeload, onStartLift, onWarmup, onWalk, now = new Date() }) {
   const plan = todayPlan({ history, cardioSessions, gameDows, now });
   const start = weekStartOf(now);
   const todayK = dayKey(now);
@@ -73,6 +92,7 @@ export function WeekPlan({ history, cardioSessions, gameDows = DEFAULT_GAME_DOWS
       {plan.kind === 'lift' && <button className="engine-button primary" onClick={() => onStartLift(plan.session)}>Start {SESSIONS[plan.session].name}</button>}
       {plan.reason && <p className="lift-reason">{plan.reason}</p>}
     </section>
+    {deload && <DeloadCard deload={deload} onStart={onStartDeload} onSkip={onSkipDeload}/>}
     <section className="engine-card week-plan" aria-label="This week">
       <span className="engine-label">This week · {start.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span>
       {ORDER.map((dow, i) => {

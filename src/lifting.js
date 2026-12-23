@@ -148,7 +148,7 @@ export function exerciseHistory(history, def) {
   const names = [def.name, ...(def.aliases || [])];
   return history.filter(isLiftWorkout)
     .map(w => {
-      const rec = (w.exercises || []).find(e => names.includes(e.name));
+      const rec = (w.exercises || []).find(e => names.includes(e.name) && !e.deload); // deload sets never steer progression, PRs or charts
       if (!rec) return null;
       const sets = setsOf(rec).filter(s => s.reps > 0);
       if (!sets.length) return null;
@@ -267,6 +267,45 @@ export function sessionExercises(sessionId, { choice = {}, finishers = [], histo
     .map(id => ({ slot: `fin:${id}`, label: 'Finisher', options: [id], def: EXERCISES[id], finisher: true }));
   return [...main, ...fin];
 }
+
+/* Deload: after 6 training weeks (sooner, from 4, if lifts are stalling) one
+   week runs lighter: same exercises, about half the sets, about 20% less
+   weight. It switches on by itself on a Monday and off the next Monday.
+   - A training week has at least two plan sessions; the week in progress never counts.
+   - A deload week, or a week with no lifting at all, restarts the count.
+   - state (a preference): { on: weekKey } = started by hand, { off: weekKey } = "not this week".
+   - Everything is judged on finished weeks, so the answer can't flip mid-week. */
+export const DELOAD = { early: 4, due: 6, max: 8 };
+const isDeloadWorkout = w => (w.exercises || []).some(e => e.deload);
+const shiftWeeks = (d, n) => { const x = weekStartOf(d); x.setDate(x.getDate() + 7 * n); return x; };
+export function deloadStatus(history, state, now = new Date()) {
+  const thisWeek = weekKeyOf(now), { on, off } = state || {};
+  const byWeek = new Map();
+  for (const w of history.filter(isPlanWorkout)) { const k = weekKeyOf(w.logged_at); byWeek.set(k, [...(byWeek.get(k) || []), w]); }
+  let weeks = 0;
+  for (let i = 1; ; i++) {
+    const list = byWeek.get(weekKeyOf(shiftWeeks(now, -i)));
+    if (!list || list.some(isDeloadWorkout)) break;
+    if (list.length >= 2) weeks++;
+  }
+  // Stalling: three or more lifts in the last two finished weeks missed their rep range or were rated too hard.
+  const recent = [1, 2].flatMap(i => byWeek.get(weekKeyOf(shiftWeeks(now, -i))) || []);
+  const stalls = recent.flatMap(w => w.exercises || []).filter(r => { const d = exerciseByName(r.name); return r.rating === 'hard' || (d && setsOf(r).some(s => s.reps > 0 && s.reps < d.min)); }).length;
+  const stalling = weeks >= DELOAD.early && stalls >= 3;
+  const due = weeks >= DELOAD.due || stalling;
+  const active = off !== thisWeek && (on === thisWeek || due);
+  const reason = on === thisWeek && !due ? 'You started this one yourself.'
+    : weeks >= DELOAD.due ? `You’ve trained ${weeks} weeks since your last break.` : `${weeks} weeks in, and some lifts are stalling.`;
+  return { active, due, weeks, postponed: due && off === thisWeek, overdue: weeks >= DELOAD.max, reason,
+    ends: shiftWeeks(now, 1), next: shiftWeeks(now, due ? 1 : DELOAD.due - weeks) };
+}
+export function deloadLoad(def, p) {
+  if (def.kind === 'bodyweight') return 0;
+  if (!p.last) return p.weight;
+  if (def.assist) return roundTo(Math.max(p.last.weight, p.weight) * 1.2, 5);
+  return Math.max(minLoad(def), Math.min(p.last.weight, roundTo(Math.min(p.last.weight, p.weight) * 0.8, 5)));
+}
+export const deloadSets = sets => Math.max(1, Math.ceil(sets / 2));
 
 /* The queue: Legs A → Upper → Legs B → Upper. The next session follows the
    last plan session you did, whenever that was — nothing is ever "missed". */
@@ -451,7 +490,7 @@ export function weeklyVolume(history, weeks = 8, now = new Date()) {
 }
 
 // Turn a finished in-app session into a `workouts` row payload.
-export function workoutPayload(sessionId, entries, when = new Date()) {
+export function workoutPayload(sessionId, entries, when = new Date(), { deload = false } = {}) {
   const exercises = entries.map(({ def, sets, target, slot, rating }) => {
     const done = sets.filter(s => s.done && s.reps > 0).map(s => ({ reps: Number(s.reps), weight: Number(s.weight) || 0 }));
     if (!done.length) return null;
@@ -459,7 +498,7 @@ export function workoutPayload(sessionId, entries, when = new Date()) {
     const volume = def.assist || def.kind === 'bodyweight' ? 0 : done.reduce((n, s) => n + s.weight * s.reps * hands, 0);
     return { name: def.name, kind: def.kind, ...(slot ? { slot } : {}), sets: done.length, reps: done.map(s => s.reps).join(','), weight: Math.max(...done.map(s => s.weight)),
       set_details: done, volume, target: target ? { weight: target.weight, reps: target.reps, min: def.min, max: def.max } : { min: def.min, max: def.max },
-      ...(rating ? { rating } : {}) };
+      ...(rating ? { rating } : {}), ...(deload ? { deload: true } : {}) };
   }).filter(Boolean);
   const name = SESSIONS[sessionId] ? SESSIONS[sessionId].name : PLAN_SESSION[sessionId] || sessionId;
   return { session_name: name, color: '#E0451A', total_volume: exercises.reduce((n, e) => n + e.volume, 0), exercises, logged_at: when.toISOString() };
