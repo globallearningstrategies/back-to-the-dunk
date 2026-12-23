@@ -126,7 +126,7 @@ export function LiftWorkout({ draft, history, onSave, onRest, onExit, busy }) {
   const setEntry = next => setFlow({ ...flow, entries: { ...flow.entries, [def.id]: next } });
   const go = i => { setFlow({ ...flow, index: i }); window.scrollTo({ top: 0, behavior: 'auto' }); };
   const weight = entry.weight;
-  const loadStep = stepOf(def, flow.micro) || 5;
+  const loadStep = Math.min(5, stepOf(def, flow.micro) || 5); // − / + move by 5 even where the weekly jump is 10
   const setWeight = w => setEntry({ ...entry, weight: Math.max(MIN_WEIGHT[def.kind] ?? 0, w) });
   const swapTo = id => {
     const nextDef = slotDef(session.slots.find(s => s.id === item.slot), id);
