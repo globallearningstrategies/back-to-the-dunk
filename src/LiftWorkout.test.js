@@ -129,6 +129,10 @@ test('every plan exercise has a drawing, a "look for" line and a how-to; load hi
     const j = solve(DRAWINGS[id].A);
     expect(Object.values(j).flat().every(n => typeof n !== 'number' || Number.isFinite(n))).toBe(true);
   }
+  const { machineTotal } = require('./LiftWorkout');
+  expect(machineTotal(EXERCISES.leverchest, 45)).toBe('45 lb plates + 36 lb machine = 81 lb total');
+  expect(machineTotal(EXERCISES.leverchest, 0)).toBe('0 lb plates + 36 lb machine = 36 lb total');
+  expect(machineTotal(EXERCISES.hack, 50)).toBe(null);
   expect(loadHint(EXERCISES.bench, 135)).toBe('Each side: 45.');
   expect(loadHint(EXERCISES.dbbench, 35)).toBe('Grab two 35 lb dumbbells.');
   expect(loadHint(EXERCISES.dbrow, 40)).toBe('Grab one 40 lb dumbbell.');

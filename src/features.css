@@ -312,3 +312,4 @@
 .lift-rest-float[aria-pressed="true"] { border-color: var(--action); color: var(--action); }
 .lift-rest-note { max-width: 480px; margin: 6px auto 0; font-size: 13px; color: var(--secondary); text-align: center; }
 .float-video { position: fixed; left: 0; bottom: 0; width: 2px; height: 2px; opacity: .01; pointer-events: none; }
+.lift-machine-total { text-align: center; margin: 4px 0 10px; font-size: 14px; }
