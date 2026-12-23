@@ -170,3 +170,17 @@ test('the weight buttons move by 5 lb even on machines that progress by 10', asy
   expect(flow.entries.leverchest.weight).toBe(45);
   expect(setFlow.mock.calls.pop()[0].entries.leverchest.weight).toBe(40);
 });
+
+test('on an iPhone Home Screen app the rest timer offers the iPhone timer: setup first, then one tap', async () => {
+  Object.defineProperty(window.navigator, 'standalone', { value: true, configurable: true });
+  localStorage.removeItem('bttd:phone-timer-ready');
+  const setup = jest.fn(), t = Date.now();
+  const timer = k => <LiftRestTimer key={k} seconds={90} startedAt={t} onClose={jest.fn()} onAdjust={jest.fn()} onPhoneSetup={setup}/>;
+  await flush(() => root.render(timer('a')));
+  expect(div.textContent).not.toContain('Float over other apps');
+  await click('See timer in other apps'); expect(setup).toHaveBeenCalled();
+  localStorage.setItem('bttd:phone-timer-ready', '1');
+  await flush(() => root.render(timer('b')));
+  expect(div.querySelector('a.lift-rest-float').getAttribute('href')).toMatch(/^shortcuts:\/\/run-shortcut\?name=Rest%20Timer&input=text&text=(90|89)$/);
+  localStorage.removeItem('bttd:phone-timer-ready'); delete window.navigator.standalone;
+});

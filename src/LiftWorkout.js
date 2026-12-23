@@ -3,6 +3,7 @@ import { beep, vibrate, speak } from './model';
 import { WeightVisual, eachSideText } from './plates';
 import { ExerciseArt, DRAWINGS } from './exerciseArt';
 import { GUIDE } from './coachGuide';
+import { isIosHomeApp, phoneTimerReady, phoneTimerUrl } from './PhoneTimer';
 import { floatSupported, prepareFloat, openFloat, closeFloat, isFloating, onFloatChange, restOver } from './floatTimer';
 import { EXERCISES, SESSIONS, MAX_FINISHERS, XP, exerciseHistory, prescribe, progressionLine, ruleText, workoutPayload,
   sessionExercises, slotDef, wipedLoad, rampSets, unitOf, loadText, schemeText, stepOf } from './lifting';
@@ -251,7 +252,7 @@ export function LiftWorkout({ draft, history, onSave, onRest, onExit, busy }) {
 
 /* Rest timer: counts down from an end timestamp (survives the phone locking),
    adjustable ±15 s, gentle beep and short vibration at zero, then closes. */
-export function LiftRestTimer({ seconds, startedAt, onClose, onAdjust }) {
+export function LiftRestTimer({ seconds, startedAt, onClose, onAdjust, onPhoneSetup }) {
   const [now, setNow] = useState(Date.now());
   const endsAt = startedAt + seconds * 1000;
   const left = Math.max(0, Math.ceil((endsAt - now) / 1000));
@@ -284,6 +285,9 @@ export function LiftRestTimer({ seconds, startedAt, onClose, onAdjust }) {
       <button className="lift-rest-btn" onClick={() => onAdjust(15)} aria-label="15 seconds more">+15</button>
       <button className="lift-rest-btn skip" onClick={onClose}>Skip</button>
     </div>
+    {isIosHomeApp() && left > 0 && (phoneTimerReady()
+      ? <a className="lift-rest-float" href={phoneTimerUrl(left)}>Start iPhone timer</a>
+      : <button className="lift-rest-float" onClick={onPhoneSetup}>See timer in other apps</button>)}
     {floatSupported() && left > 0 && <button className="lift-rest-float" aria-pressed={floating} onClick={toggleFloat}>{floating ? 'Close floating timer' : 'Float over other apps'}</button>}
     {floatError && <p className="lift-rest-note" role="status">Your phone wouldn’t open the floating timer.</p>}
   </div>;

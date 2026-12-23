@@ -10,6 +10,7 @@ import { NavItem, PageTitle, toast, ToastHost, Confetti, Icon, Sheet, Switch } f
 import { DynoCard } from './training';
 import { LiftRestTimer, startFlow } from './LiftWorkout';
 import { closeFloat } from './floatTimer';
+import { PhoneTimerSetup, isIosHomeApp } from './PhoneTimer';
 import { scheduleRestPush, cancelRestPush } from './restPush';
 import { liftXP, prsForWorkout, liftBadges, liftStreak, GAME_DOWS, SESSIONS, DEFAULT_GAME_DOWS, DEFAULT_PICKUP_DOWS, queueNext } from './lifting';
 import { WeekPlan, TodayPlanCard } from './weekPlan';
@@ -173,6 +174,7 @@ export function AccountApp({ userId, userEmail }) {
   }, []);
   // Conditioning logger sheet: { open, prefillType?, warn?, editing? }
   const [loggerState, setLoggerState] = useState({ open: false });
+  const [phoneTimerOpen, setPhoneTimerOpen] = useState(false);
   const [d3Push, setD3Push] = useState(false); // this phone is subscribed to pushes
   const [liftRest, setLiftRest] = useState(null); // null or { seconds, startedAt }
   const [prCelebration, setPrCelebration] = useState(null); // null or { prs, xp, level }
@@ -766,6 +768,7 @@ export function AccountApp({ userId, userEmail }) {
             <label className="engine-field">Appearance<select aria-label="Appearance" value={theme} onChange={e=>setTheme(e.target.value)}><option value="light">Light</option><option value="dark">Dark</option></select></label>
             {[['sound','Sounds & voice','Timer beeps and spoken cues'],['vibration','Vibration','Haptic taps on supported phones'],['motion','Animations & celebrations','Confetti and screen transitions']].map(([key,name,hint])=><div key={key} className="engine-setting"><div><strong>{name}</strong><small>{hint}</small></div><Switch label={key} checked={!!preferences[key]} onChange={value=>updatePreferences({[key]:value})}/></div>)}
             <div className="engine-setting"><div><strong>Rest timer</strong><small>Starts automatically after each set</small></div><Switch label="Rest timer" checked={restEnabled} onChange={setRestEnabled}/></div>
+            {isIosHomeApp() && <div className="engine-setting"><div><strong>Timer over other apps</strong><small>Uses the iPhone’s own timer</small></div><button className="engine-button" onClick={() => setPhoneTimerOpen(true)}>Set up</button></div>}
           </section>
           <section className="engine-card"><h2>Reminders</h2>
             <div className="engine-setting"><div><strong>Banner notifications</strong><small>Alerts when timers finish in the background</small></div>{notifEnabled ? <span className="engine-status">On</span> : <button className="engine-button" onClick={enableNotifications}>Enable</button>}</div>
@@ -783,7 +786,8 @@ export function AccountApp({ userId, userEmail }) {
       {/* ── Floating overlays ── */}
       <Confetti show={confetti && preferences.motion} onDone={() => setConfetti(false)} />
       {liftRest && <LiftRestTimer key={liftRest.startedAt} seconds={liftRest.seconds} startedAt={liftRest.startedAt}
-        onAdjust={d => setLiftRest(r => r && ({ ...r, seconds: Math.max(15, r.seconds + d) }))} onClose={() => setLiftRest(null)}/>}
+        onAdjust={d => setLiftRest(r => r && ({ ...r, seconds: Math.max(15, r.seconds + d) }))} onClose={() => setLiftRest(null)} onPhoneSetup={() => setPhoneTimerOpen(true)}/>}
+      {phoneTimerOpen && <PhoneTimerSetup onClose={() => setPhoneTimerOpen(false)}/>}
       {prCelebration && <PRCelebration {...prCelebration} motion={preferences.motion} onClose={() => setPrCelebration(null)}/>}
       {/* ── Bottom Navigation ── */}
       <nav style={{
