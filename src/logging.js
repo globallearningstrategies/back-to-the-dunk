@@ -164,7 +164,7 @@ export function WalkLogger({ state, onClose, onSave, onDelete, age }) {
     {state && state.warn && <p className="engine-muted">⚠ {state.warn}</p>}
     <div className="engine-label" style={{ marginTop: 10 }}>Pace</div>
     <div className="engine-tiles" role="radiogroup" aria-label="Walking pace" style={{ marginTop: 8 }}>
-      {[["easy", "Easy", "Recovery stroll"], ["brisk", "Zone 2", `Brisk · ${BRISK_WALK.test.toLowerCase()}`]].map(([key, name, hint]) =>
+      {[["easy", "Easy", "Recovery stroll"], ["brisk", "Zone 2", BRISK_WALK.test]].map(([key, name, hint]) =>
         <button key={key} type="button" role="radio" aria-checked={pace === key} className="engine-tile walk-pace" onClick={() => setPace(key)}>
           <span><strong>{name}</strong><small>{hint}</small></span>
         </button>)}
