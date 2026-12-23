@@ -57,7 +57,7 @@ export function loadHint(def, w) {
   if (def.oneEnd) return `Put ${w} lb of plates on the free end of the bar.`;
   if (def.kind === 'dumbbell') return def.perSide && /One-Arm/.test(def.name) ? `Grab one ${w} lb dumbbell.` : `Grab two ${w} lb dumbbells.`;
   if (def.kind === 'stack') return `Set the pin at ${w} lb.`;
-  if (def.kind === 'machine') return w ? `${eachSideText(w, 0).replace('Each side', 'Plates on each side')}.` : 'No plates — just the machine.';
+  if (def.kind === 'machine') return w ? `${eachSideText(w, 0).replace('Each side', def.arms ? 'Plates on each arm' : 'Plates on each side')}.` : 'No plates — just the machine.';
   return `${eachSideText(w)}.`;
 }
 
