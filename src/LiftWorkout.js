@@ -186,15 +186,18 @@ export function LiftWorkout({ draft, history, onSave, onRest, onExit, busy }) {
     </div> : <>
       <span className="engine-label lift-slot">{item.label}</span>
       <h1 className="lift-name">{def.name}</h1>
+      {item.options.length > 1 && <div className="lift-swap-box">
+        <span className="engine-muted">Machine taken, or want something else? Swap for:</span>
+        <div className="engine-chips lift-swaps" role="group" aria-label="Swap within this slot">
+          {item.options.map(id => <button key={id} className="engine-chip" aria-pressed={def.id === id} onClick={() => swapTo(id)}>{EXERCISES[id].name}</button>)}
+        </div>
+      </div>}
       <ExerciseArt id={def.id} label={`How to do ${def.name}`}/>
       {DRAWINGS[def.id] && <p className="coach-find"><strong>Look for:</strong> {DRAWINGS[def.id].find}</p>}
       <CoachCard step={step} onRepeat={() => speak(step.say)}/>
       <p className="engine-muted lift-scheme">{entry.sets.length} sets × {def.min === def.max ? def.min : `${def.min}–${def.max}`} reps{def.perSide ? ' per side' : ''} · rest {fmtRest(def.rest)}{item.finisher ? ' · optional finisher' : ''}</p>
       <p className="lift-effort">{def.effort}{def.note ? <span className="engine-muted"> {def.note}</span> : null}</p>
       <HowTo id={def.id} open={!!entry.firstTime}/>
-      {item.options.length > 1 && <div className="engine-chips lift-swaps" role="group" aria-label="Swap within this slot">
-        {item.options.map(id => <button key={id} className="engine-chip" aria-pressed={def.id === id} onClick={() => swapTo(id)}>{EXERCISES[id].name}</button>)}
-      </div>}
 
       <div className="lift-prescription" aria-label="Today's prescription">
         <div className="lift-last">{line.last}</div>

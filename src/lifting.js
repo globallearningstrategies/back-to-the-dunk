@@ -40,6 +40,7 @@ export const EXERCISES = {
   seatedcalf: { id: 'seatedcalf', name: 'Seated Calf Raise', kind: 'machine', lower: true, accessory: true, sets: 3, min: 12, max: 15, rest: 60, inc: 10, start: 45 },
   // Upper push
   bench:      { id: 'bench', name: 'Bench Press', kind: 'barbell', sets: 4, min: 5, max: 8, rest: 150, inc: 5, start: 95, tempo: true, note: 'Long arms = long range; stop the bar where your shoulders stay happy.' },
+  chestpress: { id: 'chestpress', name: 'Machine Chest Press', kind: 'stack', sets: 3, min: 8, max: 12, rest: 120, inc: 10, start: 70, tempo: true, note: 'Seat height so the handles line up with mid-chest.' },
   dbbench:    { id: 'dbbench', name: 'Dumbbell Bench Press', kind: 'dumbbell', sets: 4, min: 6, max: 10, rest: 120, inc: 5, start: 35, tempo: true, note: 'Friendlier bottom position for long arms.' },
   incline:    { id: 'incline', name: 'Incline Dumbbell Press', kind: 'dumbbell', sets: 3, min: 6, max: 10, rest: 120, inc: 5, start: 30, tempo: true, note: 'Bench at about 30°.' },
   inclinebb:  { id: 'inclinebb', name: 'Incline Barbell Press', kind: 'barbell', sets: 3, min: 6, max: 10, rest: 150, inc: 5, start: 75, tempo: true, note: 'Bench at about 30°.' },
@@ -84,7 +85,7 @@ export const SESSIONS = {
     warmup: '5 min easy bike or rower · arm circles · light band pull-aparts',
     superset: 'Pair each push with the pull after it: a set of one, then the other, 90 s rest between rounds — same work in about 60% of the time.',
     slots: [
-      { id: 'press', label: 'Press', options: ['bench', 'dbbench', 'incline', 'inclinebb', 'floorpress'] },
+      { id: 'press', label: 'Press', options: ['bench', 'dbbench', 'chestpress', 'incline', 'inclinebb', 'floorpress'] },
       { id: 'row', label: 'Row', options: ['row', 'dbrow', 'cablerow', 'bbrow'] },
       { id: 'press2', label: 'Second press', options: ['ohp', 'dbohp', 'landmine', 'dip', 'closegrip'] },
       { id: 'pull', label: 'Vertical pull', options: ['pullup', 'lat', 'apu'] },
