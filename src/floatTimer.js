@@ -14,6 +14,7 @@ export const positionFor = (end, now = Date.now()) => Math.max(0, Math.min(ZERO_
 export function floatSupported() {
   try {
     if (typeof document === 'undefined' || typeof HTMLVideoElement === 'undefined') return false;
+    if (navigator.standalone === true) return false; // iOS blocks it in Home Screen apps (WebKit bug 303885); see PhoneTimer.js
     return !!document.pictureInPictureEnabled || 'webkitSetPresentationMode' in HTMLVideoElement.prototype;
   } catch { return false; }
 }
