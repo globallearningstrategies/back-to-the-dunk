@@ -49,3 +49,7 @@ Leaked-password protection is disabled; the UI uses email codes. Revisit before 
 Apply database additions before their frontend; this migration is already applied. A frontend rollback can retain the new table and indexes, preserving cloud records. Do not drop `user_state` as a rollback.
 
 The connected Vercel account did not expose this project, although GitHub records prior Vercel deployment status. Verify the new commit's deployment status and the deployed app before declaring the release live.
+
+## Rest timer push
+
+`functions/rest-timer` + table `rest_timers` (migration `20261221000000_rest_timers.sql`) send a "Rest's over" push when a between-sets rest ends while the app is in the background. Cron job `rest-timer-dispatch` runs every 5 seconds; its command is the engine reminder's with the function path changed plus `where exists (…a due, unsent row…)`, so nothing is called unless a rest is due. Never commit that command. `rest-timer-log-cleanup` trims that job's run log daily.
