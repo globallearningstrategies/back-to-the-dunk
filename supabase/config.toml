@@ -14,3 +14,5 @@ verify_jwt = true
 verify_jwt = true
 [functions.rest-timer]
 verify_jwt = true
+[functions.deload-reminder]
+verify_jwt = true

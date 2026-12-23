@@ -75,7 +75,7 @@ function DeloadCard({ deload, onStart, onSkip }) {
     <h2>Week of {shortDate(deload.next)}</h2>
     <div className="deload-dots" role="img" aria-label={`${deload.weeks} of ${DELOAD.due} training weeks done`}>{Array.from({ length: DELOAD.due }, (_, i) => <i key={i} data-done={i < deload.weeks ? 'true' : undefined}/>)}</div>
     <p className="engine-muted">{deload.postponed ? `Postponed this week. ${deload.overdue ? `You’re ${deload.weeks} weeks in, so don’t put it off again.` : 'It comes back on Monday.'}`
-      : `${deload.weeks} of ${DELOAD.due} training weeks done. It starts by itself, or sooner (after ${DELOAD.early} weeks) if your lifts stall. A week with no lifting counts as a break and restarts the count.`}</p>
+      : `${deload.weeks} of ${DELOAD.due} training weeks done. You’ll get a notification that Monday morning. It can come sooner (after ${DELOAD.early} weeks) if your lifts stall. A week with no lifting counts as a break and restarts the count.`}</p>
     <button className="engine-button" onClick={onStart}>Start a deload now</button>
   </section>;
 }

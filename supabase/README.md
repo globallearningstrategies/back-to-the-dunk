@@ -53,3 +53,7 @@ The connected Vercel account did not expose this project, although GitHub record
 ## Rest timer push
 
 `functions/rest-timer` + table `rest_timers` (migration `20261221000000_rest_timers.sql`) send a "Rest's over" push when a between-sets rest ends while the app is in the background. Cron job `rest-timer-dispatch` runs every 5 seconds; its command is the engine reminder's with the function path changed plus `where exists (…a due, unsent row…)`, so nothing is called unless a rest is due. Never commit that command. `rest-timer-log-cleanup` trims that job's run log daily.
+
+## Deload week alert
+
+`functions/deload-reminder` (cron job `deload-reminder-dispatch`, every 15 minutes) sends one push on the Monday a deload week is due, after `reminder_settings('deload').send_time` (default 08:00 ET). The rule lives in `deload.js` and mirrors `deloadStatus` in `src/lifting.js`; `src/deloadReminder.test.js` checks they agree. Its cron command is the engine reminder's with only the function path changed; never commit it. Single-owner, like the other reminders.
