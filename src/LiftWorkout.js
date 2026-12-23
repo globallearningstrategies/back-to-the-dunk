@@ -3,6 +3,7 @@ import { beep, vibrate, speak } from './model';
 import { WeightVisual, eachSideText } from './plates';
 import { ExerciseArt, DRAWINGS } from './exerciseArt';
 import { GUIDE } from './coachGuide';
+import { floatSupported, prepareFloat, openFloat, closeFloat, isFloating, onFloatChange, restOver } from './floatTimer';
 import { EXERCISES, SESSIONS, MAX_FINISHERS, XP, exerciseHistory, prescribe, progressionLine, ruleText, workoutPayload,
   sessionExercises, slotDef, wipedLoad, rampSets, unitOf, loadText, schemeText, stepOf } from './lifting';
 
@@ -259,6 +260,16 @@ export function LiftRestTimer({ seconds, startedAt, onClose, onAdjust }) {
     const t = setTimeout(onClose, 2500);
     return () => clearTimeout(t);
   }, [left, onClose]);
+  const [floating, setFloating] = useState(isFloating);
+  const [floatError, setFloatError] = useState(false);
+  useEffect(() => onFloatChange(setFloating), []);
+  useEffect(() => { prepareFloat(endsAt); }, [endsAt]);
+  useEffect(() => restOver, []);
+  const toggleFloat = async () => {
+    if (floating) return closeFloat();
+    setFloatError(false);
+    try { await openFloat(); } catch { if (!isFloating()) setFloatError(true); }
+  };
   const pct = Math.min(100, (1 - left / seconds) * 100);
   return <div className={`lift-rest${left === 0 ? ' over' : ''}`} role="timer" aria-label={`Rest ${left} seconds left`}>
     <div className="lift-rest-bar"><div style={{ width: `${pct}%` }}/></div>
@@ -268,6 +279,8 @@ export function LiftRestTimer({ seconds, startedAt, onClose, onAdjust }) {
       <button className="lift-rest-btn" onClick={() => onAdjust(15)} aria-label="15 seconds more">+15</button>
       <button className="lift-rest-btn skip" onClick={onClose}>Skip</button>
     </div>
+    {floatSupported() && left > 0 && <button className="lift-rest-float" aria-pressed={floating} onClick={toggleFloat}>{floating ? 'Close floating timer' : 'Float over other apps'}</button>}
+    {floatError && <p className="lift-rest-note" role="status">Your phone wouldn’t open the floating timer.</p>}
   </div>;
 }
 

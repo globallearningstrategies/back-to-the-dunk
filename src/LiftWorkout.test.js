@@ -136,3 +136,24 @@ test('every plan exercise has a drawing, a "look for" line and a how-to; load hi
   expect(loadHint(EXERCISES.hack, 90)).toBe('Plates on each side: 45.');
   expect(loadHint(EXERCISES.pullup, 0)).toBe('Just your bodyweight.');
 });
+
+test('floating timer video lines up with the rest that is left', () => {
+  const { positionFor, ZERO_AT } = require('./floatTimer');
+  const now = 1e12;
+  expect(positionFor(now + 90000, now)).toBe(ZERO_AT - 90);
+  expect(positionFor(now, now)).toBe(ZERO_AT);
+  expect(positionFor(now - 60000, now)).toBe(ZERO_AT + 19);
+  expect(positionFor(now + 3600000, now)).toBe(0);
+});
+
+test("the rest push is saved, then cancelled, in order, and never throws offline", async () => {
+  jest.resetModules();
+  const calls = [];
+  jest.doMock('./data/client', () => ({ supabase: { from: () => ({
+    upsert: async row => { await Promise.resolve(); calls.push(['save', row.user_id, row.ends_at, row.sent]); },
+    delete: () => ({ eq: async (c, id) => { calls.push(['cancel', id]); throw new Error('offline'); } }),
+  }) } }));
+  const { scheduleRestPush, cancelRestPush } = require('./restPush');
+  scheduleRestPush('u1', 0); await cancelRestPush('u1'); await scheduleRestPush('u1', 1000);
+  expect(calls).toEqual([['save', 'u1', '1970-01-01T00:00:00.000Z', false], ['cancel', 'u1'], ['save', 'u1', '1970-01-01T00:00:01.000Z', false]]);
+});

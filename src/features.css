@@ -239,7 +239,7 @@
 .lift-sample ul { margin: 4px 0 0; padding-left: 18px; }
 .day-picker { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
 .day-picker .engine-chip { min-width: 34px; padding: 6px 0; text-align: center; }
-.lift { padding-bottom: 150px; }
+.lift { padding-bottom: 200px; }
 
 /* Exercise drawings */
 .xa { display: block; width: 100%; height: auto; overflow: visible; }
@@ -307,3 +307,8 @@
 
 .lift-swap-box { display: grid; gap: 6px; margin: 0 0 10px; font-size: 14px; }
 .lift-swap-box .lift-swaps { margin: 0; }
+
+.lift-rest-float { display: block; width: 100%; max-width: 480px; min-height: 44px; margin: 8px auto 0; border: 1px solid var(--line); border-radius: 14px; background: transparent; color: var(--text); font: inherit; font-weight: 700; font-size: 15px; cursor: pointer; }
+.lift-rest-float[aria-pressed="true"] { border-color: var(--action); color: var(--action); }
+.lift-rest-note { max-width: 480px; margin: 6px auto 0; font-size: 13px; color: var(--secondary); text-align: center; }
+.float-video { position: fixed; left: 0; bottom: 0; width: 2px; height: 2px; opacity: .01; pointer-events: none; }

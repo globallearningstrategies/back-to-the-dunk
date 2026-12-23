@@ -9,6 +9,8 @@ import { C, LS_THEME, loadThemePref, applyThemePalette, FONT_DISPLAY, FONT_MONO,
 import { NavItem, PageTitle, toast, ToastHost, Confetti, Icon, Sheet, Switch } from './ui';
 import { DynoCard } from './training';
 import { LiftRestTimer, startFlow } from './LiftWorkout';
+import { closeFloat } from './floatTimer';
+import { scheduleRestPush, cancelRestPush } from './restPush';
 import { liftXP, prsForWorkout, liftBadges, liftStreak, GAME_DOWS, SESSIONS, DEFAULT_GAME_DOWS, DEFAULT_PICKUP_DOWS, queueNext } from './lifting';
 import { WeekPlan, TodayPlanCard } from './weekPlan';
 import { PRCelebration, LevelCard, StrengthProgress, DunkMeter } from './liftGame';
@@ -171,6 +173,7 @@ export function AccountApp({ userId, userEmail }) {
   }, []);
   // Conditioning logger sheet: { open, prefillType?, warn?, editing? }
   const [loggerState, setLoggerState] = useState({ open: false });
+  const [d3Push, setD3Push] = useState(false); // this phone is subscribed to pushes
   const [liftRest, setLiftRest] = useState(null); // null or { seconds, startedAt }
   const [prCelebration, setPrCelebration] = useState(null); // null or { prs, xp, level }
   const [confetti, setConfetti] = useState(false);
@@ -293,6 +296,16 @@ export function AccountApp({ userId, userEmail }) {
     return () => document.removeEventListener("visibilitychange", onVisibility);
   }, [liftRest]);
 
+  // "Rest's over" push for when you're in another app. Cancelled if the rest is
+  // skipped, or just before it ends while the app is on screen (it beeps instead).
+  useEffect(() => {
+    if (!liftRest || !d3Push) return undefined;
+    const endsAt = liftRest.startedAt + liftRest.seconds * 1000;
+    scheduleRestPush(userId, endsAt);
+    const t = setTimeout(() => { if (document.visibilityState === "visible") cancelRestPush(userId); }, Math.max(0, endsAt - 4000 - Date.now()));
+    return () => { clearTimeout(t); cancelRestPush(userId); };
+  }, [liftRest, d3Push, userId]);
+
   // Check notification permission on mount
   useEffect(() => {
     if ("Notification" in window) {
@@ -327,8 +340,7 @@ export function AccountApp({ userId, userEmail }) {
     });
   };
 
-  // Daily D3 reminder — phone push subscription state.
-  const [d3Push, setD3Push] = useState(false);
+  // Daily D3 reminder: subscribe / unsubscribe this phone.
   useEffect(() => {
     if (!pushSupported()) return;
     navigator.serviceWorker.getRegistration()
@@ -508,7 +520,7 @@ export function AccountApp({ userId, userEmail }) {
     const row = await write('workouts', 'insert', payload);
     const nextHistory = sortByLogged([row, ...history]);
     setHistory(nextHistory);
-    setLiftRest(null);
+    setLiftRest(null); closeFloat();
     draft.setFlow({ active: false, mode: 'plan' }); draft.dismissResume(); setTab('home');
     const after = liftXP(nextHistory);
     const prs = prsForWorkout(nextHistory, row.id);
