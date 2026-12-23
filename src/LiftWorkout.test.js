@@ -161,3 +161,12 @@ test("the rest push is saved, then cancelled, in order, and never throws offline
   scheduleRestPush('u1', 0); await cancelRestPush('u1'); await scheduleRestPush('u1', 1000);
   expect(calls).toEqual([['save', 'u1', '1970-01-01T00:00:00.000Z', false], ['cancel', 'u1'], ['save', 'u1', '1970-01-01T00:00:01.000Z', false]]);
 });
+
+test('the weight buttons move by 5 lb even on machines that progress by 10', async () => {
+  const flow = startFlow('upper', [], { choice: { press: 'leverchest' }, readiness: 'wiped' });
+  const setFlow = jest.fn();
+  await flush(() => root.render(<LiftWorkout draft={{ flow, setFlow }} history={[]} onSave={jest.fn()} onExit={jest.fn()}/>));
+  await flush(() => div.querySelector('[aria-label="Today\'s weight down"]').click());
+  expect(flow.entries.leverchest.weight).toBe(45);
+  expect(setFlow.mock.calls.pop()[0].entries.leverchest.weight).toBe(40);
+});
