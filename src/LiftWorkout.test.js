@@ -184,3 +184,21 @@ test('on an iPhone Home Screen app the rest timer offers the iPhone timer: setup
   expect(div.querySelector('a.lift-rest-float').getAttribute('href')).toMatch(/^shortcuts:\/\/run-shortcut\?name=Rest%20Timer&input=text&text=(90|89)$/);
   localStorage.removeItem('bttd:phone-timer-ready'); delete window.navigator.standalone;
 });
+
+test('a machine swapped in mid-workout is proposed next time, continuing from the last weight', () => {
+  const { workoutPayload, sessionExercises, prescribe, exerciseHistory, EXERCISES } = require('./lifting');
+  const flow = startFlow('upper', [], { choice: { press: 'leverchest' }, readiness: 'wiped' });
+  expect(flow.entries.leverchest.weight).toBe(45);
+  const done = reps => [reps, reps, reps].map(r => ({ reps: r, weight: 40, done: true }));
+  const save = (sessionId, slot, id, reps, rating, when) => ({ id: when, ...workoutPayload(sessionId, [{ def: EXERCISES[id], slot, rating, sets: done(reps) }], new Date(when)) });
+  const upper = save('upper', 'press', 'leverchest', 8, 'right', '2026-12-23T15:40:00Z');
+  const legs = save('legsB', 'hinge', 'rdl', 8, 'right', '2026-12-25T15:00:00Z');
+  const history = [legs, upper];
+  expect(sessionExercises('upper', { history })[0].def.id).toBe('leverchest');
+  const next = startFlow('upper', history);
+  expect(next.choice.press).toBe('leverchest');
+  expect(next.entries.leverchest).toMatchObject({ weight: 40, firstTime: false });
+  expect(next.entries.leverchest.sets.map(s => s.reps)).toEqual([9, 9, 9]);
+  const p = r => prescribe(EXERCISES.leverchest, exerciseHistory([save('upper', 'press', 'leverchest', 8, r, '2026-12-23T15:40:00Z')], EXERCISES.leverchest));
+  expect([p('easy').weight, p('right').weight, p('hard').weight]).toEqual([60, 40, 30]);
+});
