@@ -849,6 +849,7 @@ const REMINDERS = [
   { id: 'engine', label: 'Engine nudge', hint: 'Only on days with nothing logged yet', time: '18:00', toggle: true, on: '⛽ Engine nudge on', off: 'Engine nudge off' },
   { id: 'game', label: 'Game-night reminder', hint: 'On game nights, if the game isn’t logged yet', time: '22:00', toggle: true, on: '🏀 Game-night reminder on', off: 'Game-night reminder off' },
   { id: 'recap', label: 'Sunday recap', hint: 'Your week in one notification, on Sundays', time: '19:00', toggle: true, on: '📊 Sunday recap on', off: 'Sunday recap off' },
+  { id: 'deload', label: 'Deload week alert', hint: 'On the Monday a lighter week is due, about every 6 weeks', time: '08:00', toggle: true, on: '🔋 Deload alert on', off: 'Deload alert off' },
 ];
 
 function ReminderTimes() {
