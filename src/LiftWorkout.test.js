@@ -202,3 +202,19 @@ test('a machine swapped in mid-workout is proposed next time, continuing from th
   const p = r => prescribe(EXERCISES.leverchest, exerciseHistory([save('upper', 'press', 'leverchest', 8, r, '2026-12-23T15:40:00Z')], EXERCISES.leverchest));
   expect([p('easy').weight, p('right').weight, p('hard').weight]).toEqual([60, 40, 30]);
 });
+
+test('a deload session is lighter and shorter, skips the effort rating, and is saved as a deload', async () => {
+  const onSave = jest.fn();
+  const deload = { active: true, reason: 'You’ve trained 6 weeks since your last break.' };
+  const start = jest.fn(), skip = jest.fn();
+  await flush(() => root.render(<LiftPlanCard history={[]} nextSession="upper" deload={deload} onSkipDeload={skip} onStart={start}/>));
+  expect(div.textContent).toContain('Deload week');
+  expect(div.textContent).not.toContain('Optional finishers');
+  await click('Not this week, train normally'); expect(skip).toHaveBeenCalled();
+  await click('Start Upper Body'); expect(start.mock.calls[0][1].readiness).toBe('deload');
+  const history = [benchDay(1, '2026-12-07T18:00:00Z', [6, 6, 6, 6])];
+  await flush(() => root.render(<Harness key="d" history={history} session="upper" options={{ readiness: 'deload' }} onSave={onSave}/>));
+  expect(div.querySelector('[aria-label="Today\'s weight"] strong').textContent).toBe('80');
+  expect(div.querySelectorAll('.lift-set')).toHaveLength(2);
+  expect(div.textContent).toContain('Upper Body · deload');
+});

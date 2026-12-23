@@ -1,6 +1,6 @@
 import { EXERCISES, SESSIONS, prescribe, exerciseHistory, progressionLine, personalRecords, prsForWorkout, liftXP, levelThreshold,
   liftStreak, liftBadges, strengthScore, dunkMeter, weeklyVolume, topSetSeries, workoutPayload, setsOf, e1rm,
-  sessionExercises, queueNext, upcoming, todayPlan, rememberedChoice, wipedLoad, rampSets, GAME_DOWS, DEFAULT_GAME_DOWS } from './lifting';
+  sessionExercises, queueNext, upcoming, todayPlan, rememberedChoice, wipedLoad, rampSets, deloadStatus, deloadLoad, GAME_DOWS, DEFAULT_GAME_DOWS } from './lifting';
 
 // The owner's real history shape: old records without set_details.
 const legacy = [
@@ -140,4 +140,42 @@ test('strength score, dunk meter, chart series and the saved payload', () => {
   ], new Date('2026-12-21T18:00:00Z'));
   expect(payload).toMatchObject({ session_name: 'Legs A', total_volume: 50 * 14, logged_at: '2026-12-21T18:00:00.000Z' });
   expect(payload.exercises).toEqual([expect.objectContaining({ name: 'Hack Squat', slot: 'squat', rating: 'right', sets: 2, reps: '7,7', weight: 50, target: { weight: 50, reps: 6, min: 6, max: 10 } })]);
+});
+
+describe('deload weeks', () => {
+  const now = new Date('2027-02-03T12:00:00'); // a Wednesday
+  // n sessions in the week i weeks ago
+  const wk = (i, n = 2, extra) => Array.from({ length: n }, (_, d) => { const x = new Date(now); x.setDate(x.getDate() - 7 * i - 2 + d * 2); return lift(`${i}-${d}`, d % 2 ? 'upper' : 'legsA', x.toISOString(), [['Hack Squat', 100, [8, 8, 8, 8], extra]]); });
+  const weeks = (n, extra) => Array.from({ length: n }, (_, i) => wk(i + 1, 2, extra)).flat();
+  test('starts by itself after 6 training weeks; a break or a deload restarts the count', () => {
+    expect(deloadStatus([], undefined, now)).toMatchObject({ active: false, weeks: 0 });
+    expect(deloadStatus(weeks(5), undefined, now)).toMatchObject({ active: false, weeks: 5 });
+    expect(deloadStatus(weeks(5), undefined, now).next.toDateString()).toBe('Mon Feb 08 2027');
+    expect(deloadStatus(weeks(6), undefined, now)).toMatchObject({ active: true, weeks: 6 });
+    // Sessions in the week in progress never change the answer.
+    expect(deloadStatus([...weeks(5), ...wk(0)], undefined, now).active).toBe(false);
+    expect(deloadStatus([...weeks(6), ...wk(0, 2, { deload: true })], undefined, now).active).toBe(true);
+    expect(deloadStatus([...wk(1), ...wk(2), ...wk(4), ...wk(5), ...wk(6), ...wk(7)], undefined, now).weeks).toBe(2);
+    expect(deloadStatus([...wk(1), ...wk(2, 2, { deload: true }), ...wk(3), ...wk(4)], undefined, now).weeks).toBe(1);
+    expect(deloadStatus([...wk(1), ...wk(2, 1), ...wk(3)], undefined, now).weeks).toBe(2); // a one-session week neither counts nor resets
+  });
+  test('comes sooner when lifts stall, never before 4 weeks; can be started or put off by hand', () => {
+    expect(deloadStatus(weeks(4, { rating: 'hard' }), undefined, now).active).toBe(true);
+    expect(deloadStatus(weeks(3, { rating: 'hard' }), undefined, now).active).toBe(false);
+    expect(deloadStatus(weeks(4), undefined, now).active).toBe(false);
+    expect(deloadStatus(weeks(6), { off: '2027-02-01' }, now)).toMatchObject({ active: false, postponed: true, overdue: false });
+    expect(deloadStatus(weeks(7), { off: '2027-01-25' }, now).active).toBe(true); // back the next Monday
+    expect(deloadStatus(weeks(8), { off: '2027-02-01' }, now).overdue).toBe(true);
+    expect(deloadStatus(weeks(1), { on: '2027-02-01' }, now).active).toBe(true);
+    expect(deloadStatus(weeks(1), { on: '2027-01-25' }, now).active).toBe(false);
+  });
+  test('loads drop about 20% and deload sets never change progression or PRs', () => {
+    const before = [lift(1, 'legsA', '2027-01-26T12:00:00Z', [['Hack Squat', 100, [10, 10, 10, 10]]])];
+    expect(deloadLoad(EXERCISES.hack, p('hack', before))).toBe(80);
+    const after = [...before, lift(2, 'legsA', '2027-02-02T12:00:00Z', [['Hack Squat', 80, [6, 6], { deload: true }]])];
+    expect(p('hack', after)).toMatchObject({ weight: 110, rule: 'add' });
+    expect(personalRecords(after)).toHaveLength(0);
+    expect(queueNext(after).last.id).toBe(2);
+    expect(workoutPayload('legsA', [{ def: EXERCISES.hack, slot: 'squat', sets: [{ reps: 6, weight: 80, done: true }] }], now, { deload: true }).exercises[0].deload).toBe(true);
+  });
 });
