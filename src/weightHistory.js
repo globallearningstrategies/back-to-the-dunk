@@ -55,7 +55,9 @@ export function historySeries(log, estimates) {
   return [...estimatePoints(estimates, real), ...real];
 }
 
+// 1W reaches back to the same weekday last week, whatever the time of day.
 export const RANGES = [
+  { id: '1w', label: '1W', days: 7.5 },
   { id: '1m', label: '1M', days: 31 }, { id: '3m', label: '3M', days: 92 }, { id: '6m', label: '6M', days: 183 },
   { id: '1y', label: '1Y', days: 366 }, { id: '2y', label: '2Y', days: 731 }, { id: '5y', label: '5Y', days: 1827 }, { id: 'all', label: 'All', days: null },
 ];
@@ -95,7 +97,7 @@ const fmtDate = (t, long) => new Date(t).toLocaleDateString(undefined, long ? { 
 export function WeightHistoryChart({ log, goal, estimates, defaultRange = '2y', now = Date.now() }) {
   const all = useMemo(() => historySeries(log, estimates), [log, estimates]);
   const [rangeId, setRangeId] = useState(() => { try { return localStorage.getItem('bttd_weight_range') || defaultRange; } catch { return defaultRange; } });
-  const range = RANGES.find(r => r.id === rangeId) || RANGES[4];
+  const range = RANGES.find(r => r.id === rangeId) || RANGES.find(r => r.id === '2y');
   const pts = useMemo(() => inRange(all, range, now), [all, range, now]);
   const stats = rangeStats(pts);
   const [sel, setSel] = useState(null);
@@ -106,7 +108,9 @@ export function WeightHistoryChart({ log, goal, estimates, defaultRange = '2y', 
   const W = 360, H = 210, L = 38, R = 10, T = 12, B = 28;
   const t0 = pts.length ? pts[0].t : now, t1 = pts.length ? pts[pts.length - 1].t : now;
   const span = Math.max(DAY, t1 - t0);
-  const vals = pts.flatMap(p => [p.w, p.trend]).concat(goal ? [goal] : []);
+  // In the week view a far-off goal would flatten the line, so it doesn't stretch the scale.
+  const week = range.id === '1w';
+  const vals = pts.flatMap(p => [p.w, p.trend]).concat(goal && !week ? [goal] : []);
   const lo = Math.floor((Math.min(...vals) - 1) / 5) * 5, hi = Math.ceil((Math.max(...vals) + 1) / 5) * 5;
   const x = t => L + (t - t0) / span * (W - L - R);
   const y = w => T + (hi - w) / (hi - lo) * (H - T - B);
@@ -116,11 +120,13 @@ export function WeightHistoryChart({ log, goal, estimates, defaultRange = '2y', 
   const realPts = firstReal < 0 ? [] : pts.slice(firstReal);
   const step = (hi - lo) <= 20 ? 5 : 10;
   const ticks = []; for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) ticks.push(v);
-  // X labels: years for long ranges, months otherwise.
+  const goalShown = goal && goal >= lo && goal <= hi;
+  // X labels: weekdays for a week, years for long ranges, months otherwise.
   const long = span > 400 * DAY;
   const xTicks = [];
   const d = new Date(t0); d.setDate(1); d.setHours(12, 0, 0, 0);
-  if (long) { d.setMonth(0); d.setFullYear(d.getFullYear() + 1); while (d.getTime() <= t1) { xTicks.push({ t: d.getTime(), label: String(d.getFullYear()) }); d.setFullYear(d.getFullYear() + 1); } }
+  if (week) { const day = new Date(t0); while (day.getTime() <= t1) { xTicks.push({ t: day.getTime(), label: day.toLocaleDateString(undefined, { weekday: 'short' }) }); day.setDate(day.getDate() + 1); } }
+  else if (long) { d.setMonth(0); d.setFullYear(d.getFullYear() + 1); while (d.getTime() <= t1) { xTicks.push({ t: d.getTime(), label: String(d.getFullYear()) }); d.setFullYear(d.getFullYear() + 1); } }
   else { d.setMonth(d.getMonth() + 1); const every = span > 200 * DAY ? 2 : 1; let i = 0; while (d.getTime() <= t1) { if (i++ % every === 0) xTicks.push({ t: d.getTime(), label: d.toLocaleDateString(undefined, { month: 'short' }) }); d.setMonth(d.getMonth() + 1); } }
 
   const nearest = clientX => {
@@ -148,13 +154,13 @@ export function WeightHistoryChart({ log, goal, estimates, defaultRange = '2y', 
       onPointerDown={onPointer} onPointerMove={onPointer} onPointerLeave={e => { if (e.pointerType === "mouse") setSel(null); }}>
       {ticks.map(v => <g key={v}><line x1={L} x2={W - R} y1={y(v)} y2={y(v)} className="wh-grid"/><text x={L - 6} y={y(v) + 4} textAnchor="end" className="wh-tick">{v}</text></g>)}
       {xTicks.map(tk => <g key={tk.t}><line x1={x(tk.t)} x2={x(tk.t)} y1={T} y2={H - B} className="wh-vgrid"/><text x={x(tk.t)} y={H - 10} textAnchor="middle" className="wh-tick">{tk.label}</text></g>)}
-      {goal && goal >= lo && goal <= hi && <g><line x1={L} x2={W - R} y1={y(goal)} y2={y(goal)} className="wh-goal"/><text x={W - R} y={y(goal) - 5} textAnchor="end" className="wh-goal-label">Goal {goal}</text></g>}
+      {goalShown && <g><line x1={L} x2={W - R} y1={y(goal)} y2={y(goal)} className="wh-goal"/><text x={W - R} y={y(goal) - 5} textAnchor="end" className="wh-goal-label">Goal {goal}</text></g>}
       {realPts.map(q => <circle key={q.t} cx={x(q.t)} cy={y(q.w)} r={dotR} className="wh-dot"/>)}
       {estPts.length > 1 && <path d={path(estPts)} className="wh-est"/>}
       {realPts.length > 1 && <path d={path(realPts)} className="wh-trend"/>}
       {sel != null && <g><line x1={x(p.t)} x2={x(p.t)} y1={T} y2={H - B} className="wh-cross"/><circle cx={x(p.t)} cy={y(p.trend)} r="5" className="wh-sel"/><circle cx={x(p.t)} cy={y(p.w)} r="3.5" className="wh-sel-raw"/></g>}
     </svg> : <p className="engine-muted">Only one weigh-in in this range.</p>}
-    <div className="wh-legend engine-muted"><span><i className="wh-key-trend"/>Trend</span><span><i className="wh-key-dot"/>Daily weigh-in</span>{stats?.estimated ? <span><i className="wh-key-est"/>Estimate</span> : null}{goal ? <span><i className="wh-key-goal"/>Goal</span> : null}</div>
+    <div className="wh-legend engine-muted"><span><i className="wh-key-trend"/>Trend</span><span><i className="wh-key-dot"/>Daily weigh-in</span>{stats?.estimated ? <span><i className="wh-key-est"/>Estimate</span> : null}{goalShown ? <span><i className="wh-key-goal"/>Goal</span> : null}</div>
     {stats && <div className="engine-grid wh-stats">
       <div className="engine-mini"><span className="engine-label">Change ({range.label})</span><strong>{signed(stats.change)} lb</strong><div className="engine-muted">{stats.first.est ? 'from estimate, ' : 'trend, '}{stats.first.est ? new Date(stats.first.t).getFullYear() : fmtDate(stats.first.t)} → now</div></div>
       <div className="engine-mini"><span className="engine-label">Range</span><strong>{f1(stats.lo.w)}–{f1(stats.hi.w)}</strong><div className="engine-muted">low {fmtDate(stats.lo.t)}</div></div>

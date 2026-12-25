@@ -181,8 +181,8 @@
 .dunk-labels { font-size: 12px; font-weight: 600; }
 
 /* Weight history */
-.wh-ranges { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; margin: 10px 0 6px; padding: 0; overflow: visible; }
-.wh-ranges .engine-chip { padding: 8px 0; min-width: 0; text-align: center; }
+.engine-chips.wh-ranges { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px; margin: 10px 0 6px; padding: 0; overflow: visible; }
+.engine-chips.wh-ranges .engine-chip { width: 100%; padding: 8px 0; min-width: 0; text-align: center; }
 .wh-stats .engine-mini strong { font-size: 20px; }
 .wh-readout { min-height: 26px; font-variant-numeric: tabular-nums; }
 .wh-readout strong { font-size: 20px; }
