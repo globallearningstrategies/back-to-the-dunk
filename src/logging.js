@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { C, FONT_DISPLAY, FONT_SERIF, FONT_MONO, RECOVERY, CONDITIONING_TYPES, S440_CLASSES, S440_NAME_BY_FOCUS, focusFromClassName, fetchS440Schedule, S440_FOCUS_OPTIONS, startOfDay, addDays, startOfWeek, fmtDur, normalizeAll, buildPlan, trailingSummary, streakInfo, fatigueSignal, dateKey, LEGS_OPTIONS, ENGINE_TAU, engineLoadOf, BRISK_WALK, engineModel, engineBumpPreview } from './model';
 import { Surface, Eyebrow, Btn, Sheet } from './ui';
 import { COURT_RATINGS } from './engine';
-import { zone2HeartRate } from './aerobic';
+import { zone2HeartRate, treadmillText, shortDay } from './aerobic';
 import { PregameCheck, dayKeyOf, pregameLabel } from './pregame';
 
 export function toLocalInput(d) {
@@ -135,15 +135,19 @@ export function ConditioningLogger({ state, onClose, onSave, onDelete }) {
   </Sheet>;
 }
 
-export function WalkLogger({ state, onClose, onSave, onDelete, age }) {
+export function WalkLogger({ state, onClose, onSave, onDelete, age, treadmill }) {
   const hr = zone2HeartRate(age);
   const editing = (state && state.editing) || null;
   const ex = (editing && editing.exercises && editing.exercises[0]) || {};
   const [pace, setPace] = useState(editing ? (ex.pace === "brisk" ? "brisk" : "easy") : (state && state.pace) || "easy");
   const [when, setWhen] = useState(editing ? toLocalInput(editing.logged_at) : toLocalInput(new Date()));
   const [duration, setDuration] = useState(ex.duration ? String(ex.duration) : "");
-  const [speed, setSpeed] = useState(ex.speed ? String(ex.speed) : "");
-  const [incline, setIncline] = useState(ex.incline ? String(ex.incline) : "");
+  // null = not touched: a new zone 2 walk then starts from the last zone 2 setting.
+  const [speedIn, setSpeed] = useState(editing ? (ex.speed ? String(ex.speed) : "") : null);
+  const [inclineIn, setIncline] = useState(editing ? (ex.incline || ex.speed ? String(ex.incline || 0) : "") : null);
+  const start = pace === "brisk" && treadmill ? treadmill : null;
+  const speed = speedIn ?? (start ? String(start.speed) : "");
+  const incline = inclineIn ?? (start ? String(start.incline) : "");
   const [notes, setNotes] = useState(ex.notes || "");
   const [error, setError] = useState("");
   const miles = duration && speed ? ((parseFloat(duration) / 60) * parseFloat(speed)).toFixed(2) : null;
@@ -176,12 +180,15 @@ export function WalkLogger({ state, onClose, onSave, onDelete, age }) {
       <button key={n} type="button" className="engine-button" aria-pressed={String(n) === String(duration)} onClick={() => { setDuration(String(n)); setError(""); }}>{n} min</button>)}</div>
     <label className="engine-field">Minutes<input aria-label="Walk minutes" type="number" inputMode="decimal" min="1" max="1440" step="any" placeholder="45" value={duration} onChange={clear(setDuration)}/></label>
     {credit != null && <p className="engine-muted" role="status">Adds about +{credit.toFixed(1)} to your Engine today.</p>}
-    <details className="engine-details"><summary>Treadmill, notes or date</summary>
-      <div className="engine-grid">
-        <label className="engine-field">Speed (mph)<input aria-label="Walk speed" type="number" inputMode="decimal" step="0.1" placeholder="3.5" value={speed} onChange={clear(setSpeed)}/></label>
-        <label className="engine-field">Incline (%)<input aria-label="Walk incline" type="number" inputMode="decimal" step="0.5" placeholder="8" value={incline} onChange={clear(setIncline)}/></label>
-      </div>
-      {miles && <p className="engine-muted">≈ {miles} miles</p>}
+    <div className="engine-label" style={{ marginTop: 12 }}>Treadmill · optional</div>
+    {brisk && treadmill && !editing && <p className="engine-muted">Last time: <strong>{treadmillText(treadmill)}</strong> ({shortDay(treadmill.at)}). Change it if you used something else.</p>}
+    <div className="engine-grid">
+        <label className="engine-field">Speed (mph)<input aria-label="Walk speed" type="number" inputMode="decimal" step="0.1" placeholder="e.g. 3.5" value={speed} onChange={clear(setSpeed)}/></label>
+        <label className="engine-field">Incline (%)<input aria-label="Walk incline" type="number" inputMode="decimal" step="0.5" placeholder="0" value={incline} onChange={clear(setIncline)}/></label>
+    </div>
+    {miles && <p className="engine-muted">≈ {miles} miles</p>}
+    {brisk && treadmill && !editing && (speed || incline) && <button type="button" className="engine-link" onClick={() => { setSpeed(""); setIncline(""); }}>Not on a treadmill? Clear these</button>}
+    <details className="engine-details"><summary>Notes or date</summary>
       <label className="engine-field">Notes<input aria-label="Walk notes" type="text" placeholder="e.g. neighbourhood loop, podcast" value={notes} onChange={clear(setNotes)}/></label>
       <label className="engine-field">When<input aria-label="Walk date" type="datetime-local" max={toLocalInput(new Date())} value={when} onChange={clear(setWhen)}/></label>
     </details>
