@@ -36,6 +36,7 @@ export const EXERCISES = {
   legcurl:    { id: 'legcurl', name: 'Leg Curl', kind: 'stack', lower: true, accessory: true, sets: 3, min: 10, max: 12, rest: 75, inc: 5, start: 50, note: 'Lying or seated.' },
   legext:     { id: 'legext', name: 'Leg Extension', kind: 'stack', lower: true, accessory: true, sets: 3, min: 10, max: 15, rest: 75, inc: 5, start: 50 },
   backext:    { id: 'backext', name: 'Back Extension', kind: 'bodyweight', lower: true, accessory: true, sets: 2, min: 12, max: 15, rest: 60, inc: 0, note: 'Hold a plate once 15 is easy.' },
+  backextm:   { id: 'backextm', name: 'Machine Back Extension', kind: 'stack', lower: true, accessory: true, sets: 2, min: 12, max: 15, rest: 60, inc: 10, start: 40, note: 'Seated machine with a weight stack (e.g. Cybex). Keep it light and smooth.' },
   calf:       { id: 'calf', name: 'Calf Raise', kind: 'stack', lower: true, accessory: true, sets: 3, min: 12, max: 15, rest: 60, inc: 10, start: 90, note: 'Standing. Full stretch at the bottom.' },
   seatedcalf: { id: 'seatedcalf', name: 'Seated Calf Raise', kind: 'machine', lower: true, accessory: true, sets: 3, min: 12, max: 15, rest: 60, inc: 10, start: 45 },
   // Upper push
@@ -98,7 +99,7 @@ export const SESSIONS = {
       { id: 'hinge', label: 'Hinge', options: ['rdl', 'trapbar', 'dbrdl', 'goodmorning'] },
       { id: 'glute', label: 'Second compound', options: ['hipthrust', 'bss', 'legpress'] },
       { id: 'legacc', label: 'Hamstrings', options: ['legcurl'] },
-      { id: 'back', label: 'Lower back', options: ['backext'] },
+      { id: 'back', label: 'Lower back', options: ['backext', 'backextm'] },
       { id: 'calf', label: 'Calves', options: ['seatedcalf', 'calf'] },
     ] },
 };
