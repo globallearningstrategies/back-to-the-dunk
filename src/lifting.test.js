@@ -179,3 +179,11 @@ describe('deload weeks', () => {
     expect(workoutPayload('legsA', [{ def: EXERCISES.hack, slot: 'squat', sets: [{ reps: 6, weight: 80, done: true }] }], now, { deload: true }).exercises[0].deload).toBe(true);
   });
 });
+
+test('the back extension bench can be swapped for the seated machine, which is then remembered', () => {
+  const s = sessionExercises('legsB').find(x => x.slot === 'back');
+  expect(s.options).toEqual(['backext', 'backextm']);
+  const history = [lift(1, 'legsB', '2026-12-28T15:00:00Z', [['Machine Back Extension', 40, [12, 12], { slot: 'back', rating: 'right' }]])];
+  expect(sessionExercises('legsB', { history }).find(x => x.slot === 'back').def.id).toBe('backextm');
+  expect(p('backextm', history)).toMatchObject({ weight: 40, reps: 13 });
+});
