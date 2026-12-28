@@ -2,6 +2,7 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { normalizeAll, engineLoadOf, engineModel, BRISK_WALK } from './model';
 import { WalkLogger } from './logging';
+import { lastTreadmill } from './aerobic';
 import { buildFeed } from './ActivityLog';
 
 const row = (id, pace, duration = 45) => ({ id, session_name: 'Treadmill Walk', logged_at: '2026-11-17T08:00:00Z',
@@ -52,5 +53,23 @@ describe('walk logger', () => {
     expect(div.textContent).toContain('Adds about +1.6');
     await click('Log walk');
     expect(save).toHaveBeenCalledWith(expect.objectContaining({ pace: 'easy' }));
+  });
+
+  test('a new zone 2 walk starts from the last zone 2 treadmill setting', async () => {
+    const walk = (at, pace, speed, incline) => ({ session_name: 'Treadmill Walk', logged_at: at, exercises: [{ pace, speed, incline, duration: 30 }] });
+    expect(lastTreadmill([walk('2026-12-20T12:00:00Z', 'brisk', 0, 0)])).toBe(null);
+    const last = lastTreadmill([walk('2026-12-30T12:00:00Z', 'easy', 2.5, 0), walk('2026-12-29T12:00:00Z', 'brisk', 0, 0), walk('2026-12-28T12:00:00Z', 'brisk', 3.7, 0), walk('2026-12-01T12:00:00Z', 'brisk', 3.2, 10)]);
+    expect(last).toMatchObject({ speed: 3.7, incline: 0 });
+    const save = jest.fn();
+    await flush(() => root.render(<WalkLogger state={{ open: true, pace: 'brisk' }} treadmill={last} onClose={() => {}} onSave={save}/>));
+    expect(div.textContent).toContain('Last time: 3.7 mph, 0% incline');
+    await click('30 min'); await click('Log zone 2 walk');
+    expect(save.mock.calls[0][0]).toMatchObject({ speed: '3.7', incline: '0' });
+    await flush(() => div.querySelectorAll('[role="radio"]')[0].click()); // easy walks don't inherit it
+    await click('Log walk');
+    expect(save.mock.calls[1][0]).toMatchObject({ speed: '', incline: '' });
+    await flush(() => div.querySelectorAll('[role="radio"]')[1].click());
+    await click('Not on a treadmill? Clear these'); await click('Log zone 2 walk');
+    expect(save.mock.calls[2][0]).toMatchObject({ speed: '', incline: '' });
   });
 });

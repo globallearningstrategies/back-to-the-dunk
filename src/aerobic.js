@@ -15,6 +15,17 @@ export const isEasyAerobic = s => s && s.type === 'walk';           // zone 2 an
 export const isHardConditioning = s => s && HARD_TYPES.includes(s.type);
 export const zone2GoalOf = prefs => Math.max(30, Math.min(1200, Number(prefs && prefs.zone2Goal) || ZONE2_GOAL_DEFAULT));
 
+// The treadmill setting of your latest zone 2 walk, as a starting point for the next one.
+export function lastTreadmill(history) {
+  const walks = (history || []).map(w => ({ at: new Date(w.logged_at), ex: (w.exercises || [])[0] || {}, walk: w.session_name === 'Treadmill Walk' }))
+    .filter(w => w.walk && w.ex.pace === 'brisk' && Number(w.ex.speed) > 0).sort((a, b) => b.at - a.at);
+  if (!walks.length) return null;
+  const { at, ex } = walks[0];
+  return { at, speed: Number(ex.speed), incline: Number(ex.incline) || 0 };
+}
+export const treadmillText = t => `${t.speed.toFixed(1)} mph, ${t.incline}% incline`;
+export const shortDay = d => d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+
 // Engine split: run the same model over each part. The model is linear, so the parts add up to the total.
 export function engineSplit(all, asOf = new Date()) {
   const base = engineModel(all.filter(isEasyAerobic), asOf).score;
@@ -65,7 +76,7 @@ export function BaseSplit({ split }) {
   </div>;
 }
 
-export function ZoneTwoCard({ all, preferences, age, onLog, compact = false, now = new Date() }) {
+export function ZoneTwoCard({ all, preferences, age, onLog, treadmill, compact = false, now = new Date() }) {
   const goal = zone2GoalOf(preferences);
   const b = weekBalance(all, startOfWeek(now), now);
   const v = balanceVerdict(b);
@@ -77,6 +88,7 @@ export function ZoneTwoCard({ all, preferences, age, onLog, compact = false, now
     <h2>{Math.round(b.zone2)} <span className="engine-muted aero-of">/ {goal} min zone 2</span></h2>
     <div className="engine-meter aero-meter" role="progressbar" aria-label="Zone 2 minutes this week" aria-valuemin={0} aria-valuemax={goal} aria-valuenow={Math.min(goal, Math.round(b.zone2))}><div style={{ width: `${Math.min(100, b.zone2 / goal * 100)}%` }}/></div>
     <p className="engine-muted">{left > 0 ? `${Math.round(left)} min to go — about ${Math.max(1, Math.ceil(left / 45))} more ${Math.ceil(left / 45) === 1 ? 'walk' : 'walks'} of 45 min.` : 'Weekly zone 2 goal done. Extra easy minutes still build the base.'}</p>
+    {treadmill && <p className="aero-treadmill">Last treadmill setting: <strong>{treadmillText(treadmill)}</strong> <span className="engine-muted">({shortDay(treadmill.at)})</span></p>}
     {b.total > 0 && <div className="aero-balance">
       <div className="engine-row"><span className="engine-label">80/20 balance</span><strong>{pct(b.easyShare)} easy · {pct(1 - b.easyShare)} hard</strong></div>
       <div className="aero-split-bar" aria-hidden="true"><div className="aero-base" style={{ width: pct(b.easyShare) }}/><div className="aero-top" style={{ width: pct(1 - b.easyShare) }}/><span className="aero-target" style={{ left: pct(EASY_TARGET) }}/></div>
