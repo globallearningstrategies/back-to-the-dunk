@@ -22,6 +22,7 @@ import { AuthGate } from './auth';
 import { EngineHome, EngineProgress, GoalSettings } from './engine-ui';
 import { DEFAULT_PREFERENCES, engineAchievements, formatEngine, nutritionTotals, weekKey } from './engine';
 import { TrainWorkspace } from './WorkoutFlow';
+import { zoneTwoFlow, zoneTwoStarted } from './ZoneTwoFlow';
 import { ActivityLog } from './ActivityLog';
 import { GameDayWarmup } from './GameDayWarmup';
 import { GameInsights } from './insights';
@@ -264,7 +265,7 @@ export function AccountApp({ userId, userEmail }) {
     draft.setFlow({active:true,mode:type,minutes:type==='tabata'?4:10});
     setTab('workout');window.scrollTo({top:0,behavior:'auto'});
   };
-  const hasDraft = (!!draft.flow?.active && draft.flow?.mode !== 'lift') || !!draft.flow?.timer?.elapsed || !!draft.flow?.timer?.startedAt;
+  const hasDraft = (!!draft.flow?.active && draft.flow?.mode !== 'lift' && (draft.flow.mode !== 'zone2' || zoneTwoStarted(draft.flow))) || !!draft.flow?.timer?.elapsed || !!draft.flow?.timer?.startedAt;
   const resumeTraining = () => {draft.setFlow({...draft.flow,active:true,mode:draft.flow?.mode || 'plan'});setTab('workout');draft.dismissResume();window.scrollTo({top:0,behavior:'auto'});};
   const [notifEnabled, setNotifEnabled] = useState(false);
 
@@ -521,17 +522,24 @@ export function AccountApp({ userId, userEmail }) {
 
   };
 
+  const walkedToday = all.some(s => s.type === 'walk' && s.pace === 'brisk' && new Date(s.date).toDateString() === new Date().toDateString());
+  const startZoneTwo = lift => { draft.setFlow(zoneTwoFlow(treadmill, lift)); setTab('workout'); window.scrollTo({ top: 0, behavior: 'auto' }); };
+  const exitZoneTwo = () => { draft.setFlow({ active: false, mode: 'plan' }); draft.dismissResume(); setTab('home'); window.scrollTo({ top: 0, behavior: 'auto' }); };
   const saveLift = payload => run(async () => {
     const before = liftXP(history);
     const row = await write('workouts', 'insert', payload);
     const nextHistory = sortByLogged([row, ...history]);
     setHistory(nextHistory);
     setLiftRest(null); closeFloat();
-    draft.setFlow({ active: false, mode: 'plan' }); draft.dismissResume(); setTab('home');
+    draft.dismissResume();
     const after = liftXP(nextHistory);
     const prs = prsForWorkout(nextHistory, row.id);
     const sets = payload.exercises.reduce((n, e) => n + e.sets, 0);
-    setSessionResult({ title: `${payload.session_name} recorded`, detail: `${sets} sets · +${after.xp - before.xp} XP${after.level > before.level ? ` · Level ${after.level}!` : ''}${prs.length ? ` · ${prs.length} PR${prs.length === 1 ? '' : 's'}` : ''}.` });
+    const result = { title: `${payload.session_name} recorded`, detail: `${sets} ${sets === 1 ? 'set' : 'sets'} · +${after.xp - before.xp} XP${after.level > before.level ? ` · Level ${after.level}!` : ''}${prs.length ? ` · ${prs.length} PR${prs.length === 1 ? '' : 's'}` : ''}.` };
+    setSessionResult(result);
+    // Straight on to a zone 2 walk, unless this lift was another day's or today's walk is done.
+    if (new Date(payload.logged_at).toDateString() === new Date().toDateString() && !walkedToday) startZoneTwo(result);
+    else { draft.setFlow({ active: false, mode: 'plan' }); setTab('home'); }
     if (prs.length || after.level > before.level) setPrCelebration({ prs, xp: after.xp - before.xp, level: after.level > before.level ? after.level : null });
     else if (preferences.motion) setConfetti(true);
     showSave(true); toast('Workout saved');
@@ -574,7 +582,7 @@ export function AccountApp({ userId, userEmail }) {
   const deleteCardio = id => deleteEntry('cardio_sessions', id, cardioSessions, setCardioSessions, sortCardio, () => setLoggerState({ open: false }));
   const deleteLog = id => deleteEntry('workouts', id, history, setHistory, sortByLogged, () => { setWalkState({ open: false }); setLiftEdit(null); });
   const deleteWeight = id => deleteEntry('weight_log', id, weightLog, setWeightLog, sortByLogged);
-  const saveWalk = ({ editingId, when, duration, speed, incline, miles, notes, pace }) => run(async () => {
+  const saveWalk = ({ editingId, when, duration, speed, incline, miles, notes, pace, timed }) => run(async () => {
     const minutes = Number(duration);
     if (!Number.isFinite(minutes) || minutes <= 0) throw new Error('Enter a positive walking duration.');
     const brisk = pace === 'brisk';
@@ -587,6 +595,7 @@ export function AccountApp({ userId, userEmail }) {
     const nextHistory = sortByLogged(editingId != null ? history.map(r => r.id === editingId ? row : r) : [row, ...history]);
     setHistory(nextHistory);
     showSave(true); setWalkState({ open: false });
+    if (timed) { draft.setFlow({ active: false, mode: 'plan' }); draft.dismissResume(); }
     if (editingId == null) {
       const before = engineModel(all).score, after = engineModel(normalizeAll(cardioSessions, nextHistory)).score;
       setSessionResult({ title: brisk ? 'Zone 2 walk recorded' : 'Walk recorded', detail: `${minutes} min${brisk ? ' in zone 2' : ' easy'}. Engine ${formatEngine(before)} → ${formatEngine(after)}.` });
@@ -704,7 +713,7 @@ export function AccountApp({ userId, userEmail }) {
         {tab === "home" && <>
           {sessionResult && <section className="engine-card" role="status"><div className="engine-row"><strong>{sessionResult.title}</strong><button className="engine-link" onClick={()=>setSessionResult(null)}>Dismiss</button></div><p>{sessionResult.detail}</p></section>}
           <EngineHome onLift={openLifting} levelCard={<LevelCard compact history={history} streakOptions={streakOptions} onOpen={()=>setAwardsOpen(true)}/>}
-            todayPlan={<TodayPlanCard deload={deload} onSkipDeload={skipDeload} history={history} cardioSessions={cardioSessions} gameDows={gameDows} micro={microPlates} hasDraft={hasDraft} draftLabel={draft.flow?.mode==='plan' && SESSIONS[draft.flow?.session] ? SESSIONS[draft.flow.session].name : null} onResume={resumeTraining} onStartLift={(id,o)=>startLift(id,o)} onWarmup={()=>setWarmupOpen(true)} onWalk={()=>setWalkState({open:true,pace:'easy'})}/>}
+            todayPlan={<TodayPlanCard deload={deload} onSkipDeload={skipDeload} history={history} cardioSessions={cardioSessions} gameDows={gameDows} micro={microPlates} hasDraft={hasDraft} draftLabel={draft.flow?.mode==='plan' && SESSIONS[draft.flow?.session] ? SESSIONS[draft.flow.session].name : draft.flow?.mode==='zone2' ? 'Zone 2 walk' : null} onStartWalk={walkedToday?null:()=>startZoneTwo(null)} onResume={resumeTraining} onStartLift={(id,o)=>startLift(id,o)} onWarmup={()=>setWarmupOpen(true)} onWalk={()=>setWalkState({open:true,pace:'easy'})}/>}
             cardioSessions={cardioSessions} constraints={constraints} preferences={preferences} weeklyGoals={weeklyGoals} courtRatings={courtRatings} onRate={rateCourt} hasDraft={hasDraft} onResume={resumeTraining} onStart={startTraining} onGoTab={setTab} onQuickAdd={()=>setQuickAddOpen(true)} onFastBreak={()=>setFastBreakOpen(true)} onThrees={()=>setShotState({open:true})} onWarmup={()=>setWarmupOpen(true)} onLogGame={logGame} warmedUp={preferences.lastWarmup===todayKey()} onWalk={pace=>setWalkState({open:true,pace})} zoneTwo={<ZoneTwoCard compact all={all} preferences={preferences} age={bodyStats.age} treadmill={treadmill} onLog={()=>setWalkState({open:true,pace:'brisk'})}/>} extraCards={<><ConditioningTestCard compact tests={conditioningTests(dynoSaved, cardioSessions)} onStart={openConditioningTest}/></>} recap={showRecap ? <WeekRecap recap={recap} onDismiss={()=>{setRecapRequested(false);updatePreferences({recapDismissed:recapKey});}} onOpenLog={()=>setTab('history')}/> : null} shooting={shooting} all={all} onOpenAwards={()=>setAwardsOpen(true)} onLogType={type=>setLoggerState({open:true,prefillType:type})}
             stack={{ d3: !!vitaminD3Log[todayKey()], creatine: !!creatineLog[todayKey()] }}
             onStack={(which) => {
@@ -715,7 +724,7 @@ export function AccountApp({ userId, userEmail }) {
         </>}
 
         {(tab === "workout" || draft.flow?.active) && <div hidden={tab!=="workout"}>
-          <TrainWorkspace draft={draft} history={history} onStart={startTraining} onStartTimer={startTimer} onRest={restEnabled?(sec)=>setLiftRest({seconds:sec||restSeconds,startedAt:Date.now()}):null} onSaveLift={saveLift} onStartLift={startLift} nextSession={queueNext(history).next} micro={microPlates} deload={deload} onSkipDeload={skipDeload} onSaveConditioning={logConditioning} onFastBreak={()=>setFastBreakOpen(true)} onThrees={()=>setShotState({open:true})} onWarmup={()=>setWarmupOpen(true)} onBriskWalk={()=>setWalkState({open:true,pace:'brisk'})} onLog={type=>setLoggerState({open:true,prefillType:type})} onWalk={()=>setWalkState({open:true})} onDyno={<DynoCard onLog={logDyno}/>} busy={busy}/>
+          <TrainWorkspace treadmill={treadmill} age={bodyStats.age} onSaveZoneTwo={w=>saveWalk({...w,timed:true})} onExitZoneTwo={exitZoneTwo} draft={draft} history={history} onStart={startTraining} onStartTimer={startTimer} onRest={restEnabled?(sec)=>setLiftRest({seconds:sec||restSeconds,startedAt:Date.now()}):null} onSaveLift={saveLift} onStartLift={startLift} nextSession={queueNext(history).next} micro={microPlates} deload={deload} onSkipDeload={skipDeload} onSaveConditioning={logConditioning} onFastBreak={()=>setFastBreakOpen(true)} onThrees={()=>setShotState({open:true})} onWarmup={()=>setWarmupOpen(true)} onBriskWalk={()=>setWalkState({open:true,pace:'brisk'})} onLog={type=>setLoggerState({open:true,prefillType:type})} onWalk={()=>setWalkState({open:true})} onDyno={<DynoCard onLog={logDyno}/>} busy={busy}/>
         </div>}
 
         {/* ── NUTRITION ── */}
