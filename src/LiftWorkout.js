@@ -43,7 +43,7 @@ export function startFlow(sessionId, history, options = {}) {
   return flow;
 }
 
-function Stepper({ label, value, onChange, step = 1, min = 0, max = 100, unit }) {
+export function Stepper({ label, value, onChange, step = 1, min = 0, max = 100, unit }) {
   return <div className="lift-stepper" role="group" aria-label={label}>
     <button type="button" className="lift-step" aria-label={`${label} down`} onClick={() => onChange(Math.max(min, value - step))} disabled={value <= min}>−</button>
     <span className="lift-step-value"><strong>{value}</strong>{unit && <small>{unit}</small>}</span>

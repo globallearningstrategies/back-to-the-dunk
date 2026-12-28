@@ -238,4 +238,20 @@ test('Sweat440 is gone: the Lift tile opens the session queue, Settings holds ga
   expect(pr.textContent).toContain('Previous best: 125 lb');
   await click('Skip');
   expect(div.textContent).toContain('Legs A recorded');
+  // Saving the lift goes straight to an optional zone 2 walk.
+  expect(div.textContent).toContain('Finish with a zone 2 walk');
+  await click('No time today');
+  expect(div.querySelector('[aria-label="Today\'s plan"]').textContent).toContain('Legs A done');
+  expect(query.insert.mock.calls.some(c=>c[0].session_name==='Treadmill Walk')).toBe(false);
+  await click('Start a zone 2 walk');
+  await flush(()=>div.querySelector('[aria-label="Treadmill speed up"]').click());
+  await click('Start 30 min walk');
+  const real=Date.now, t=real();
+  const spy=jest.spyOn(Date,'now').mockImplementation(()=>t+31*60000);
+  await flush(); await act(async()=>{await new Promise(r=>setTimeout(r,350));});
+  await click('Save walk');
+  spy.mockRestore();
+  const walk=query.insert.mock.calls.find(c=>c[0].session_name==='Treadmill Walk')[0];
+  expect(walk.exercises[0]).toMatchObject({duration:30,speed:3.6,incline:0,pace:'brisk'});
+  expect(div.textContent).toContain('Zone 2 walk recorded');
 });
