@@ -12,7 +12,7 @@ import { LiftRestTimer, startFlow } from './LiftWorkout';
 import { closeFloat } from './floatTimer';
 import { PhoneTimerSetup, isIosHomeApp } from './PhoneTimer';
 import { scheduleRestPush, cancelRestPush } from './restPush';
-import { liftXP, prsForWorkout, liftBadges, liftStreak, GAME_DOWS, SESSIONS, DEFAULT_GAME_DOWS, DEFAULT_PICKUP_DOWS, queueNext, deloadStatus, weekKeyOf } from './lifting';
+import { liftXP, prsForWorkout, liftBadges, liftStreak, SESSIONS, ballCalendar, DEFAULT_GAME_DOWS, DEFAULT_PICKUP_DOWS, queueNext, deloadStatus, weekKeyOf } from './lifting';
 import { WeekPlan, TodayPlanCard } from './weekPlan';
 import { dayKeyOf } from './pregame';
 import { PRCelebration, LevelCard, StrengthProgress, DunkMeter } from './liftGame';
@@ -258,6 +258,11 @@ export function AccountApp({ userId, userEmail }) {
   }
   const gameDows = Array.isArray(preferences.leagueDays) ? preferences.leagueDays : DEFAULT_GAME_DOWS;
   const pickupDows = Array.isArray(preferences.pickupDays) ? preferences.pickupDays : DEFAULT_PICKUP_DOWS;
+  // Which dates have basketball (see ballCalendar in lifting.js).
+  const ballDays = cloud.get('ballDays', {});
+  const ballKey = JSON.stringify([gameDows, ballDays]);
+  const ball = useMemo(() => { const [dows, days] = JSON.parse(ballKey); return ballCalendar({ gameDows: dows, ballDays: days, games: cardioSessions.filter(c => c.workout_type === 'game') }); }, [ballKey, cardioSessions]);
+  const setBall = (date, playing) => { cloud.set('ballDays', prev => ({ ...prev, [dayKeyOf(date)]: playing }), {}); toast(playing ? 'You’re playing. Plan updated.' : 'No basketball that day. Plan updated.'); };
   const microPlates = !!preferences.microPlates;
   const treadmill = lastTreadmill(history);
   const deload = deloadStatus(history, preferences.deload);
@@ -397,13 +402,13 @@ export function AccountApp({ userId, userEmail }) {
 
   const schedule = cloud.get('schedule', DEFAULT_SCHEDULE);
   const weeklyGamePlan = cloud.get('weeklyGamePlan', {});
-  // Basketball Tue (pickup) + Thu (league) drive the conditioning planner; lifting follows the session queue (lifting.js).
+  // Basketball dates drive the conditioning planner; lifting follows the session queue (lifting.js).
   const constraints = useMemo(() => ({
     restDows: [6],
-    gameDows: GAME_DOWS,
+    ball,
     classDows: [],
     zone2Goal: zone2GoalOf(preferences),
-  }), [preferences.zone2Goal]);
+  }), [preferences.zone2Goal, ball]);
 
   // Celebrate genuinely new levels / badges. First run for a given browser sets
   // a silent baseline (so a returning player isn't bombarded with old unlocks).
@@ -728,7 +733,7 @@ export function AccountApp({ userId, userEmail }) {
         {tab === "home" && <>
           {sessionResult && <section className="engine-card" role="status"><div className="engine-row"><strong>{sessionResult.title}</strong><button className="engine-link" onClick={()=>setSessionResult(null)}>Dismiss</button></div><p>{sessionResult.detail}</p></section>}
           <EngineHome onLift={openLifting} levelCard={<LevelCard compact history={history} streakOptions={streakOptions} onOpen={()=>setAwardsOpen(true)}/>}
-            todayPlan={<TodayPlanCard pickupDows={pickupDows} restDows={schedule.shabbat ? [6] : []} stretchLog={stretchLog} onStretched={done=>setStretched(new Date(),done)} deload={deload} onSkipDeload={skipDeload} history={history} cardioSessions={cardioSessions} gameDows={gameDows} micro={microPlates} hasDraft={hasDraft} draftLabel={draft.flow?.mode==='plan' && SESSIONS[draft.flow?.session] ? SESSIONS[draft.flow.session].name : draft.flow?.mode==='zone2' ? 'Zone 2 walk' : null} onStretch={kind=>startStretch({kind,walked:walkedToday})} onStartWalk={walkedToday?null:()=>startZoneTwo(null)} onResume={resumeTraining} onStartLift={(id,o)=>startLift(id,o)} onWarmup={()=>setWarmupOpen(true)} onWalk={()=>setWalkState({open:true,pace:'easy'})}/>}
+            todayPlan={<TodayPlanCard ball={ball} onBall={setBall} pickupDows={pickupDows} restDows={schedule.shabbat ? [6] : []} stretchLog={stretchLog} onStretched={done=>setStretched(new Date(),done)} deload={deload} onSkipDeload={skipDeload} history={history} cardioSessions={cardioSessions} gameDows={gameDows} micro={microPlates} hasDraft={hasDraft} draftLabel={draft.flow?.mode==='plan' && SESSIONS[draft.flow?.session] ? SESSIONS[draft.flow.session].name : draft.flow?.mode==='zone2' ? 'Zone 2 walk' : null} onStretch={kind=>startStretch({kind,walked:walkedToday})} onStartWalk={walkedToday?null:()=>startZoneTwo(null)} onResume={resumeTraining} onStartLift={(id,o)=>startLift(id,o)} onWarmup={()=>setWarmupOpen(true)} onWalk={()=>setWalkState({open:true,pace:'easy'})}/>}
             cardioSessions={cardioSessions} constraints={constraints} preferences={preferences} weeklyGoals={weeklyGoals} courtRatings={courtRatings} onRate={rateCourt} hasDraft={hasDraft} onResume={resumeTraining} onStart={startTraining} onGoTab={setTab} onQuickAdd={()=>setQuickAddOpen(true)} onFastBreak={()=>setFastBreakOpen(true)} onThrees={()=>setShotState({open:true})} onWarmup={()=>setWarmupOpen(true)} onLogGame={logGame} warmedUp={preferences.lastWarmup===todayKey()} onWalk={pace=>setWalkState({open:true,pace})} zoneTwo={<ZoneTwoCard compact all={all} preferences={preferences} age={bodyStats.age} treadmill={treadmill} onLog={()=>setWalkState({open:true,pace:'brisk'})}/>} extraCards={<><ConditioningTestCard compact tests={conditioningTests(dynoSaved, cardioSessions)} onStart={openConditioningTest}/></>} recap={showRecap ? <WeekRecap recap={recap} onDismiss={()=>{setRecapRequested(false);updatePreferences({recapDismissed:recapKey});}} onOpenLog={()=>setTab('history')}/> : null} shooting={shooting} all={all} onOpenAwards={()=>setAwardsOpen(true)} onLogType={type=>setLoggerState({open:true,prefillType:type})}
             stack={{ d3: !!vitaminD3Log[todayKey()], creatine: !!creatineLog[todayKey()] }}
             onStack={(which) => {
@@ -775,7 +780,7 @@ export function AccountApp({ userId, userEmail }) {
         {/* ── PLAN ── */}
         {tab === "goals" && <>
           <div className="ease-up"><PageTitle kicker="Legs A → Upper → Legs B → Upper · no fixed days">Your week</PageTitle></div>
-          <WeekPlan stretchLog={stretchLog} deload={deload} onStartDeload={startDeload} onSkipDeload={skipDeload} history={history} cardioSessions={cardioSessions} gameDows={gameDows} pickupDows={pickupDows} onStartLift={id => startLift(id)} onWarmup={() => setWarmupOpen(true)} onWalk={() => setWalkState({ open: true, pace: 'easy' })}/>
+          <WeekPlan ball={ball} onBall={setBall} stretchLog={stretchLog} deload={deload} onStartDeload={startDeload} onSkipDeload={skipDeload} history={history} cardioSessions={cardioSessions} gameDows={gameDows} pickupDows={pickupDows} onStartLift={id => startLift(id)} onWarmup={() => setWarmupOpen(true)} onWalk={() => setWalkState({ open: true, pace: 'easy' })}/>
         </>}
 
         {tab === "settings" && <>
@@ -785,8 +790,8 @@ export function AccountApp({ userId, userEmail }) {
           <LoadBoundary><DataExport cardioSessions={cardioSessions} history={history} weightLog={weightLog} shooting={shooting} courtRatings={courtRatings} legsLog={legsLog} foodEntries={foodEntries} cloudState={{ preferences, weeklyGoals, schedule, weeklyGamePlan, body: bodyStats, protein: proteinLog, calories: calorieLog, vitaminD3: vitaminD3Log, creatine: creatineLog, foodFavorites }}/></LoadBoundary>
           <BodySettings body={bodyStats} latestWeight={weightLog[0] ? Number(weightLog[0].weight) : null} onSave={next=>{updateBodyStats(next);toast('Body & weight goal saved');}}/>
           <section className="engine-card" aria-label="Lifting"><h2>Lifting</h2>
-            <div className="engine-setting"><div><strong>League game days</strong><small>No heavy legs in the 2 days before. A legs session swaps for Upper.</small></div><DayPicker label="League game days" value={gameDows} onChange={v=>updatePreferences({leagueDays:v})}/></div>
-            <div className="engine-setting"><div><strong>Pickup days</strong><small>Count as a hard session; no leg guardrail.</small></div><DayPicker label="Pickup days" value={pickupDows} onChange={v=>updatePreferences({pickupDays:v})}/></div>
+            <div className="engine-setting"><div><strong>League game days</strong><small>The app asks each week if you’re playing. When you are, no heavy legs in the 2 days before.</small></div><DayPicker label="League game days" value={gameDows} onChange={v=>updatePreferences({leagueDays:v})}/></div>
+            <div className="engine-setting"><div><strong>Pickup days</strong><small>The app asks each week. It plans a lift unless you say you’re playing.</small></div><DayPicker label="Pickup days" value={pickupDows} onChange={v=>updatePreferences({pickupDays:v})}/></div>
             <div className="engine-setting"><div><strong>Micro-plates available</strong><small>Upper-body jumps become 2.5 lb, lower-body 5 lb.</small></div><Switch label="Micro-plates available" checked={microPlates} onChange={on=>updatePreferences({microPlates:on})}/></div>
             <div className="engine-setting"><div><strong>Default rest</strong><small>Each plan exercise uses its own rest (60 s–3 min); this is the fallback.</small></div>
               <select aria-label="Rest between sets" value={restSeconds} onChange={e=>updatePreferences({restSeconds:Number(e.target.value)})} className="lift-select">{[60,75,90,120,150,180,240].map(n=><option key={n} value={n}>{n<120?`${n} s`:`${n/60} min`}</option>)}</select></div>

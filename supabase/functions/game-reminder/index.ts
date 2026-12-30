@@ -4,7 +4,8 @@
 // 22:00), at most once per ET day, only on a game night, and only if no game
 // has been logged today. Tapping the notification opens /?log=game, which
 // opens the game logger directly.
-// Game nights are Tuesday and Thursday (the app's fixed week). Like the engine
+// Game nights follow the app's basketball calendar (ballCalendar in
+// src/lifting.js). Like the engine
 // reminder, this is single-owner: it uses
 // reminder_settings.user_id (or the first subscription's user).
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
@@ -16,21 +17,10 @@ const json = (body: unknown, status = 200) =>
 const TZ = "America/New_York";
 const etNow = () => new Date().toLocaleTimeString("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hour12: false });
 const etDate = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: TZ });
-// Monday of the ET week containing `day` (YYYY-MM-DD), as YYYY-MM-DD.
-const mondayOf = (day: string) => {
-  const d = new Date(day + "T12:00:00Z");
-  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
-  return d.toISOString().slice(0, 10);
-};
-
-// Game nights follow the app's fixed week: basketball Tuesday and Thursday
-// (schedule:gameDows can override), unless this week is marked as skipped.
+// Basketball is never assumed (pickup is optional, the league has off weeks):
+// ballDays:YYYY-MM-DD is true only when the owner said they're playing.
 export function isGameNight(today: string, state: Record<string, unknown>) {
-  const week = mondayOf(today);
-  const dows = Array.isArray(state["schedule:gameDows"]) ? (state["schedule:gameDows"] as number[]) : [2, 4];
-  const skip = state["schedule:skipGameWeek"];
-  if (skip != null && etDate(new Date(Number(skip))) === week) return false;
-  return dows.includes(new Date(today + "T12:00:00Z").getUTCDay());
+  return state[`ballDays:${today}`] === true;
 }
 
 Deno.serve(async (_req: Request) => {
@@ -51,7 +41,7 @@ Deno.serve(async (_req: Request) => {
     if (!userId) return json({ sent: 0, note: "no owner" });
 
     const { data: rows, error: stErr } = await supabase.from("user_state").select("key, value").eq("user_id", userId)
-      .in("key", ["schedule:gameDows", "schedule:skipGameWeek"]);
+      .eq("key", `ballDays:${today}`);
     if (stErr) return json({ error: stErr.message }, 500);
     const state = Object.fromEntries((rows || []).map((r: { key: string; value: unknown }) => [r.key, r.value]));
     if (!isGameNight(today, state)) return json({ sent: 0, note: "not a game night" });

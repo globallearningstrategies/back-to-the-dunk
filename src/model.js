@@ -636,6 +636,7 @@ export function recommend(allSessions, refDate, constraints = {}) {
 // Is there a basketball game on this date? An explicit weekly selection in the
 // planner overrides the recurring game night for that week.
 export function isGameNight(constraints = {}, d = new Date()) {
+  if (constraints.ball) return !!constraints.ball(d);
   const key = dateKey(d);
   const weekStart = startOfWeek(d);
   if (constraints.gameWeekId && dateKey(new Date(constraints.gameWeekId + "T12:00:00")) === dateKey(new Date(weekStart))) {

@@ -1,4 +1,4 @@
-import { nextWorkout } from './lifting';
+import { ballCalendar, nextWorkout, todayPlan } from './lifting';
 
 const lift = (session_name, day) => ({ id: day, session_name, logged_at: new Date(`${day}T10:00:00`).toISOString(), exercises: [] });
 const base = { gameDows: [4], pickupDows: [2], restDows: [6] };
@@ -40,4 +40,24 @@ test('following the advice gives 3 to 4 lifts every week, with both sessions on 
     for (let w = 0; w < 7; w++) expect(out.filter(x => x[2] === w).length).toBeLessThanOrEqual(4);
     for (const [dow, session] of out) { expect([...config.gameDows, ...config.pickupDows, 6]).not.toContain(dow); if (session !== 'upper' && config.gameDows.length) expect([2, 3, 4]).not.toContain(dow); }
   }
+});
+
+test('basketball only counts on days they tapped, or already played', () => {
+  const cal = (ballDays, games = []) => ballCalendar({ gameDows: [4], ballDays, games });
+  const on = (d, ...a) => cal(...a)(new Date(`${d}T12:00:00`));
+  expect([on('2027-01-05', {}), on('2027-02-11', {}), on('2027-02-11', { '2027-02-11': false })]).toEqual([null, null, null]);
+  expect([on('2027-01-05', { '2027-01-05': true }), on('2027-02-11', { '2027-02-11': true })]).toEqual(['pickup', 'game']);
+  expect(on('2026-12-17', {}, [{ completed_at: new Date('2026-12-17T21:00:00').toISOString() }])).toBe('game');
+  const history = [lift('Legs B', '2026-12-28'), lift('Upper Body', '2026-12-30')], now = new Date('2026-12-30T14:00:00');
+  const next = days => nextWorkout({ ball: cal(days), restDows: [6], history, now });
+  expect([ymd(next({}).date), next({}).session]).toEqual(['12/31', 'legsA']);
+  expect(ymd(next({ '2026-12-31': true }).date)).toBe('1/3');
+  const tue = new Date('2027-01-05T09:00:00');
+  expect(todayPlan({ ball: cal({}), history, now: tue }).kind).toBe('lift');
+  expect(todayPlan({ ball: cal({ '2027-01-05': true }), history, now: tue }).kind).toBe('ball');
+});
+test('never three lifts in a row', () => {
+  const history = [lift('Legs B', '2027-01-04'), lift('Upper Body', '2027-01-05')];
+  const n = nextWorkout({ ball: () => null, restDows: [6], history, now: new Date('2027-01-05T13:00:00') });
+  expect([ymd(n.date), n.before.map(b => b.why)]).toEqual(['1/7', ['spacing']]);
 });
