@@ -53,3 +53,17 @@ test('Today lists what is logged, and a stretch can be ticked off by hand', asyn
   expect(div.textContent).toContain('Upper Body ✓ · Walk ✓ · Stretch ✓');
   await act(async () => root.unmount()); div.remove();
 });
+
+test('stretches show in the Activity log and can be deleted there', async () => {
+  const { ActivityLog, buildFeed } = require('./ActivityLog');
+  const log = { '2026-12-29': true, '2026-12-30': '2026-12-30T16:00:00.000Z', '2026-12-28': null };
+  expect(buildFeed([], [], [], log).map(f => f.id)).toEqual(['2026-12-30', '2026-12-29']);
+  const div = document.createElement('div'); document.body.appendChild(div);
+  const root = createRoot(div), del = jest.fn();
+  await act(async () => root.render(<ActivityLog cardioSessions={[]} history={[]} shooting={[]} stretchLog={log} onDelete={del}/>));
+  expect(div.querySelectorAll('.engine-entry')).toHaveLength(2);
+  expect(div.querySelector('[aria-label^="Edit Stretch"]')).toBeNull();
+  await act(async () => div.querySelector('[aria-label^="Delete Stretch"]').click());
+  expect(del.mock.calls[0][0]).toMatchObject({ kind: 'stretch', id: '2026-12-30' });
+  await act(async () => root.unmount()); div.remove();
+});

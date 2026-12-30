@@ -363,6 +363,29 @@ export function todayPlan({ history = [], cardioSessions = [], gameDows = DEFAUL
   return { ...base, kind: 'lift', session: next, last };
 }
 
+/* The next day that suits a lift, after today, and what each day until then is
+   for. Uses todayPlan's rules for each day, plus: no lifting on rest, league or
+   pickup days, and no heavy legs the day after basketball. Games still to come
+   that week count toward the 4-hard-session limit. */
+export function nextWorkout({ history = [], cardioSessions = [], gameDows = DEFAULT_GAME_DOWS, pickupDows = DEFAULT_PICKUP_DOWS, restDows = [], now = new Date() } = {}) {
+  const before = [];
+  const isBall = d => gameDows.includes(d.getDay()) || pickupDows.includes(d.getDay());
+  for (let i = 1; i <= 14; i++) {
+    const date = startOfDay(now); date.setDate(date.getDate() + i); date.setHours(12);
+    const yesterday = new Date(date); yesterday.setDate(yesterday.getDate() - 1);
+    if (gameDows.includes(date.getDay())) { before.push({ date, kind: 'game' }); continue; }
+    if (pickupDows.includes(date.getDay())) { before.push({ date, kind: 'pickup' }); continue; }
+    if (restDows.includes(date.getDay())) { before.push({ date, kind: 'rest' }); continue; }
+    const plan = todayPlan({ history, cardioSessions, gameDows, now: date });
+    const planned = before.filter(b => (b.kind === 'game' || b.kind === 'pickup') && weekKeyOf(b.date) === weekKeyOf(date)).length;
+    if (plan.kind !== 'lift') { before.push({ date, kind: 'easy', why: plan.overload ? 'full' : 'pregame' }); continue; }
+    if (plan.hard + planned >= 4) { before.push({ date, kind: 'easy', why: 'full' }); continue; }
+    if (SESSIONS[plan.session].lower && isBall(yesterday)) { before.push({ date, kind: 'easy', why: 'postgame' }); continue; }
+    return { date, session: plan.session, swapped: plan.swapped || null, before };
+  }
+  return null;
+}
+
 // Estimated one-rep max (Epley).
 export const e1rm = (weight, reps) => reps <= 1 ? weight : weight * (1 + reps / 30);
 
