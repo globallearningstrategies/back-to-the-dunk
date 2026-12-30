@@ -187,3 +187,13 @@ test('the back extension bench can be swapped for the seated machine, which is t
   expect(sessionExercises('legsB', { history }).find(x => x.slot === 'back').def.id).toBe('backextm');
   expect(p('backextm', history)).toMatchObject({ weight: 40, reps: 13 });
 });
+
+test('the gym machines are swaps in the matching Upper Body slots, each with a drawing and a how-to', () => {
+  const { GUIDE } = require('./coachGuide'), { DRAWINGS } = require('./exerciseArt');
+  const slots = Object.fromEntries(sessionExercises('upper').map(x => [x.slot, x.options]));
+  for (const [slot, id] of [['press', 'inclinem'], ['row', 'rowm'], ['press2', 'ohpm'], ['pull', 'inclinepull']]) {
+    expect(slots[slot]).toContain(id);
+    expect(EXERCISES[id].kind).toBe('stack');
+    expect(DRAWINGS[id].find).toBeTruthy(); expect(GUIDE[id].cues.length).toBeGreaterThan(1);
+  }
+});
