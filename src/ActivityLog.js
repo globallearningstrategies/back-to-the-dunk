@@ -4,10 +4,13 @@ import { FAST_BREAK_NOTES } from './FastBreakLog';
 import { shootingSessions, formatPct, shotPct, shotLabel } from './shooting';
 import { Icon } from './ui';
 
-const FILTERS = [['all', 'All'], ['game', 'Games'], ['shooting', 'Shooting'], ['conditioning', 'Conditioning'], ['strength', 'Strength'], ['walk', 'Walks']];
+const FILTERS = [['all', 'All'], ['game', 'Games'], ['shooting', 'Shooting'], ['conditioning', 'Conditioning'], ['strength', 'Strength'], ['walk', 'Walks'], ['stretch', 'Stretches']];
 const PAGE = 40;
 
-export function buildFeed(cardioSessions, history, shooting) {
+// Stretches are saved per day: the value is the time, or just `true` (shown at noon).
+const stretchDate = (day, value) => new Date(typeof value === 'string' ? value : `${day}T12:00:00`);
+
+export function buildFeed(cardioSessions, history, shooting, stretchLog = {}) {
   return [
     ...cardioSessions.map(s => {
       const def = RECOVERY.TYPES[s.workout_type] || {};
@@ -28,14 +31,15 @@ export function buildFeed(cardioSessions, history, shooting) {
     }),
     ...shootingSessions(shooting).map(s => ({ key: `shot${s.id}`, kind: 'shooting', group: 'shooting', id: s.id, date: s.at, emoji: '🎯',
       title: shotLabel(s), detail: s.makes == null ? 'Reps logged · no count' : `${s.makes} made · ${formatPct(shotPct(s.makes, s.attempts))}`, raw: s })),
+    ...Object.entries(stretchLog).filter(([, v]) => v).map(([day, v]) => ({ key: `stretch${day}`, kind: 'stretch', group: 'stretch', id: day, date: stretchDate(day, v), emoji: '🧘', title: 'Stretch', detail: null, raw: { value: v } })),
   ].sort((a, b) => b.date - a.date);
 }
 
-export function ActivityLog({ cardioSessions, history, shooting, busy, onAdd, onEdit, onDelete }) {
+export function ActivityLog({ cardioSessions, history, shooting, stretchLog, busy, onAdd, onEdit, onDelete }) {
   const [filter, setFilter] = useState('all');
   const [limit, setLimit] = useState(PAGE);
   const [open, setOpen] = useState({});
-  const feed = useMemo(() => buildFeed(cardioSessions, history, shooting), [cardioSessions, history, shooting]);
+  const feed = useMemo(() => buildFeed(cardioSessions, history, shooting, stretchLog), [cardioSessions, history, shooting, stretchLog]);
   const shown = filter === 'all' ? feed : feed.filter(f => f.group === filter);
   const recent = feed.filter(f => Date.now() - f.date.getTime() < 14 * 86400000).length;
   const months = [];
@@ -66,7 +70,7 @@ export function ActivityLog({ cardioSessions, history, shooting, busy, onAdd, on
             <div className="engine-entry-body"><strong>{f.title}</strong>{f.detail && <span>{f.detail}</span>}<span>{when}</span></div>
             <div className="engine-entry-actions">
               {expandable && <button className="engine-icon-button" aria-expanded={!!open[f.key]} aria-label={`${open[f.key] ? 'Hide' : 'Show'} exercises`} onClick={() => setOpen(p => ({ ...p, [f.key]: !p[f.key] }))}><Icon name="chevron" size={20} style={{ transform: open[f.key] ? 'rotate(180deg)' : 'none', transition: 'transform .2s' }}/></button>}
-              <button className="engine-icon-button" aria-label={`Edit ${f.title}, ${when}`} onClick={() => onEdit(f)}><Icon name="edit" size={19}/></button>
+              {f.kind !== 'stretch' && <button className="engine-icon-button" aria-label={`Edit ${f.title}, ${when}`} onClick={() => onEdit(f)}><Icon name="edit" size={19}/></button>}
               <button className="engine-icon-button" disabled={busy} aria-label={`Delete ${f.title}, ${when}`} onClick={() => onDelete(f)}><Icon name="trash" size={19}/></button>
             </div>
           </div>
