@@ -22,15 +22,34 @@ test('the timeline goes ready, hold, switch, hold, then the next stretch', () =>
 test('start, skip ahead and finish', async () => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
   const div = document.createElement('div'); document.body.appendChild(div);
-  const root = createRoot(div), exit = jest.fn();
-  const H = () => { const [flow, setFlow] = useState(() => stretchFlow({ kind: 'upper' })); return <StretchFlow flow={flow} setFlow={setFlow} onExit={exit}/>; };
+  const root = createRoot(div), exit = jest.fn(), done = jest.fn();
+  const H = () => { const [flow, setFlow] = useState(() => stretchFlow({ kind: 'upper' })); return <StretchFlow flow={flow} setFlow={setFlow} onExit={exit} onDone={done}/>; };
   const click = async t => { const b = [...div.querySelectorAll('button')].find(x => x.textContent.startsWith(t)); expect(b).toBeTruthy(); await act(async () => b.click()); };
   await act(async () => root.render(<H/>));
   expect(div.textContent).toContain('Skip any stretch that hurts it');
   await click('Start stretching'); expect(div.textContent).toContain('Stretch 1 of 3');
   await click('Pause'); expect(div.textContent).toContain('Paused'); await click('Resume');
-  await click('Next stretch'); await click('Next stretch'); expect(div.textContent).toContain('Cross-body');
-  await click('Finish'); expect(div.textContent).toContain('Stretching done');
+  await click('Next stretch'); await click('Next stretch'); expect(div.textContent).toContain('Cross-body'); expect(done).not.toHaveBeenCalled();
+  await click('Finish'); expect(div.textContent).toContain('Stretching done'); expect(done).toHaveBeenCalledTimes(1);
   await click('Finish'); expect(exit).toHaveBeenCalled();
+  await act(async () => root.unmount()); div.remove();
+});
+
+test('Today lists what is logged, and a stretch can be ticked off by hand', async () => {
+  const { TodayPlanCard, WeekPlan } = require('./weekPlan');
+  const now = new Date('2026-12-30T13:24:00'), at = new Date('2026-12-30T10:00:00').toISOString();
+  const history = [{ id: 2, session_name: 'Treadmill Walk', logged_at: at, exercises: [{ name: 'Zone 2', duration: 30, speed: 4.2, incline: 0, pace: 'brisk' }] },
+    { id: 1, session_name: 'Upper Body', logged_at: at, exercises: [{ name: 'Seated Cable Row', sets: 3, reps: '11,11,11', weight: 60 }] }];
+  const div = document.createElement('div'); document.body.appendChild(div);
+  const root = createRoot(div), mark = jest.fn(), base = { history, cardioSessions: [], gameDows: [], now };
+  const btn = t => [...div.querySelectorAll('button')].find(b => b.textContent === t);
+  await act(async () => root.render(<TodayPlanCard {...base} onStretch={() => {}} onStretched={mark}/>));
+  expect(div.textContent).toContain('30 min · 4.2 mph · logged');
+  expect(div.textContent).toContain('StretchNot logged today');
+  await act(async () => btn('I did it').click()); expect(mark).toHaveBeenCalledWith(true);
+  await act(async () => root.render(<TodayPlanCard {...base} stretchLog={{ '2026-12-30': true }} onStretch={() => {}} onStretched={mark}/>));
+  expect(div.textContent).toContain('Stretchlogged'); expect(btn('Start stretching')).toBeFalsy();
+  await act(async () => root.render(<WeekPlan {...base} stretchLog={{ '2026-12-30': true }} onStartLift={() => {}}/>));
+  expect(div.textContent).toContain('Upper Body ✓ · Walk ✓ · Stretch ✓');
   await act(async () => root.unmount()); div.remove();
 });

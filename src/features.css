@@ -335,3 +335,8 @@ a.lift-rest-float { display: flex; align-items: center; justify-content: center;
 .stretch-now { display: flex; align-items: center; justify-content: center; gap: 14px; }
 .stretch-now strong { font-size: 64px; font-weight: 800; line-height: 1; min-width: 84px; text-align: right; font-variant-numeric: tabular-nums; }
 .stretch-now span { font-size: 18px; font-weight: 700; }
+.done-list { list-style: none; margin: 0 0 14px; padding: 0; }
+.done-list li { display: flex; align-items: center; gap: 12px; min-height: 56px; border-bottom: 1px solid var(--line); }
+.done-list li > span:nth-child(2) { flex: 1; display: flex; flex-direction: column; }
+.done-mark { width: 26px; height: 26px; flex: none; border-radius: 50%; border: 2px solid var(--line); display: grid; place-items: center; font-size: 15px; font-weight: 800; }
+.done-list [data-done] .done-mark { background: #2ea043; border-color: #2ea043; color: #fff; }

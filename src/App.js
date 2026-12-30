@@ -14,6 +14,7 @@ import { PhoneTimerSetup, isIosHomeApp } from './PhoneTimer';
 import { scheduleRestPush, cancelRestPush } from './restPush';
 import { liftXP, prsForWorkout, liftBadges, liftStreak, GAME_DOWS, SESSIONS, DEFAULT_GAME_DOWS, DEFAULT_PICKUP_DOWS, queueNext, deloadStatus, weekKeyOf } from './lifting';
 import { WeekPlan, TodayPlanCard } from './weekPlan';
+import { dayKeyOf } from './pregame';
 import { PRCelebration, LevelCard, StrengthProgress, DunkMeter } from './liftGame';
 import { toLocalInput, ConditioningLogger, WalkLogger, LiftDateSheet } from './logging';
 import { FastBreakLog, FAST_BREAK_NOTES } from './FastBreakLog';
@@ -195,6 +196,9 @@ export function AccountApp({ userId, userEmail }) {
   const shooting = cloud.get('shooting', {});
   const dynoSaved = cloud.get('dyno', []);
   const pregame = cloud.get('pregame', {});
+  // Days a stretch was finished: { 'YYYY-MM-DD': true }, keyed like pregame.
+  const stretchLog = cloud.get('stretch', {});
+  const setStretched = (when, done) => cloud.set('stretch', prev => ({ ...prev, [dayKeyOf(when)]: done ? true : null }), {});
   const recapStart = recapWeekStart(new Date());
   const recapKey = weekKey(recapStart);
   const setPregame = (day, value) => cloud.set('pregame', prev => ({ ...prev, [day]: value && (value.sleep || value.legs) ? value : null }), {});
@@ -720,7 +724,7 @@ export function AccountApp({ userId, userEmail }) {
         {tab === "home" && <>
           {sessionResult && <section className="engine-card" role="status"><div className="engine-row"><strong>{sessionResult.title}</strong><button className="engine-link" onClick={()=>setSessionResult(null)}>Dismiss</button></div><p>{sessionResult.detail}</p></section>}
           <EngineHome onLift={openLifting} levelCard={<LevelCard compact history={history} streakOptions={streakOptions} onOpen={()=>setAwardsOpen(true)}/>}
-            todayPlan={<TodayPlanCard deload={deload} onSkipDeload={skipDeload} history={history} cardioSessions={cardioSessions} gameDows={gameDows} micro={microPlates} hasDraft={hasDraft} draftLabel={draft.flow?.mode==='plan' && SESSIONS[draft.flow?.session] ? SESSIONS[draft.flow.session].name : draft.flow?.mode==='zone2' ? 'Zone 2 walk' : null} onStretch={kind=>startStretch({kind,walked:walkedToday})} onStartWalk={walkedToday?null:()=>startZoneTwo(null)} onResume={resumeTraining} onStartLift={(id,o)=>startLift(id,o)} onWarmup={()=>setWarmupOpen(true)} onWalk={()=>setWalkState({open:true,pace:'easy'})}/>}
+            todayPlan={<TodayPlanCard stretchLog={stretchLog} onStretched={done=>setStretched(new Date(),done)} deload={deload} onSkipDeload={skipDeload} history={history} cardioSessions={cardioSessions} gameDows={gameDows} micro={microPlates} hasDraft={hasDraft} draftLabel={draft.flow?.mode==='plan' && SESSIONS[draft.flow?.session] ? SESSIONS[draft.flow.session].name : draft.flow?.mode==='zone2' ? 'Zone 2 walk' : null} onStretch={kind=>startStretch({kind,walked:walkedToday})} onStartWalk={walkedToday?null:()=>startZoneTwo(null)} onResume={resumeTraining} onStartLift={(id,o)=>startLift(id,o)} onWarmup={()=>setWarmupOpen(true)} onWalk={()=>setWalkState({open:true,pace:'easy'})}/>}
             cardioSessions={cardioSessions} constraints={constraints} preferences={preferences} weeklyGoals={weeklyGoals} courtRatings={courtRatings} onRate={rateCourt} hasDraft={hasDraft} onResume={resumeTraining} onStart={startTraining} onGoTab={setTab} onQuickAdd={()=>setQuickAddOpen(true)} onFastBreak={()=>setFastBreakOpen(true)} onThrees={()=>setShotState({open:true})} onWarmup={()=>setWarmupOpen(true)} onLogGame={logGame} warmedUp={preferences.lastWarmup===todayKey()} onWalk={pace=>setWalkState({open:true,pace})} zoneTwo={<ZoneTwoCard compact all={all} preferences={preferences} age={bodyStats.age} treadmill={treadmill} onLog={()=>setWalkState({open:true,pace:'brisk'})}/>} extraCards={<><ConditioningTestCard compact tests={conditioningTests(dynoSaved, cardioSessions)} onStart={openConditioningTest}/></>} recap={showRecap ? <WeekRecap recap={recap} onDismiss={()=>{setRecapRequested(false);updatePreferences({recapDismissed:recapKey});}} onOpenLog={()=>setTab('history')}/> : null} shooting={shooting} all={all} onOpenAwards={()=>setAwardsOpen(true)} onLogType={type=>setLoggerState({open:true,prefillType:type})}
             stack={{ d3: !!vitaminD3Log[todayKey()], creatine: !!creatineLog[todayKey()] }}
             onStack={(which) => {
@@ -731,7 +735,7 @@ export function AccountApp({ userId, userEmail }) {
         </>}
 
         {(tab === "workout" || draft.flow?.active) && <div hidden={tab!=="workout"}>
-          <TrainWorkspace treadmill={treadmill} age={bodyStats.age} onSaveZoneTwo={w=>saveWalk({...w,timed:true})} onExitZoneTwo={exitZoneTwo} onExitStretch={exitToToday} draft={draft} history={history} onStart={startTraining} onStartTimer={startTimer} onRest={restEnabled?(sec)=>setLiftRest({seconds:sec||restSeconds,startedAt:Date.now()}):null} onSaveLift={saveLift} onStartLift={startLift} nextSession={queueNext(history).next} micro={microPlates} deload={deload} onSkipDeload={skipDeload} onSaveConditioning={logConditioning} onFastBreak={()=>setFastBreakOpen(true)} onThrees={()=>setShotState({open:true})} onWarmup={()=>setWarmupOpen(true)} onBriskWalk={()=>setWalkState({open:true,pace:'brisk'})} onLog={type=>setLoggerState({open:true,prefillType:type})} onWalk={()=>setWalkState({open:true})} onDyno={<DynoCard onLog={logDyno}/>} busy={busy}/>
+          <TrainWorkspace treadmill={treadmill} age={bodyStats.age} onSaveZoneTwo={w=>saveWalk({...w,timed:true})} onExitZoneTwo={exitZoneTwo} onExitStretch={exitToToday} onStretched={when=>setStretched(when,true)} draft={draft} history={history} onStart={startTraining} onStartTimer={startTimer} onRest={restEnabled?(sec)=>setLiftRest({seconds:sec||restSeconds,startedAt:Date.now()}):null} onSaveLift={saveLift} onStartLift={startLift} nextSession={queueNext(history).next} micro={microPlates} deload={deload} onSkipDeload={skipDeload} onSaveConditioning={logConditioning} onFastBreak={()=>setFastBreakOpen(true)} onThrees={()=>setShotState({open:true})} onWarmup={()=>setWarmupOpen(true)} onBriskWalk={()=>setWalkState({open:true,pace:'brisk'})} onLog={type=>setLoggerState({open:true,prefillType:type})} onWalk={()=>setWalkState({open:true})} onDyno={<DynoCard onLog={logDyno}/>} busy={busy}/>
         </div>}
 
         {/* ── NUTRITION ── */}
@@ -767,7 +771,7 @@ export function AccountApp({ userId, userEmail }) {
         {/* ── PLAN ── */}
         {tab === "goals" && <>
           <div className="ease-up"><PageTitle kicker="Legs A → Upper → Legs B → Upper · no fixed days">Your week</PageTitle></div>
-          <WeekPlan deload={deload} onStartDeload={startDeload} onSkipDeload={skipDeload} history={history} cardioSessions={cardioSessions} gameDows={gameDows} pickupDows={pickupDows} onStartLift={id => startLift(id)} onWarmup={() => setWarmupOpen(true)} onWalk={() => setWalkState({ open: true, pace: 'easy' })}/>
+          <WeekPlan stretchLog={stretchLog} deload={deload} onStartDeload={startDeload} onSkipDeload={skipDeload} history={history} cardioSessions={cardioSessions} gameDows={gameDows} pickupDows={pickupDows} onStartLift={id => startLift(id)} onWarmup={() => setWarmupOpen(true)} onWalk={() => setWalkState({ open: true, pace: 'easy' })}/>
         </>}
 
         {tab === "settings" && <>
