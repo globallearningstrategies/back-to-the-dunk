@@ -342,6 +342,21 @@ export function hardThisWeek(history, cardioSessions = [], now = new Date()) {
   return lifts + cardio;
 }
 
+/* The owner's goal: 3–4 gym days a week, with basketball on top. Three lifts
+   always fit; a fourth only when the week has at most one other hard session. */
+export const WEEKLY_LIFTS = { min: 3, max: 4, hard: 5 };
+export const liftsThisWeek = (history, now = new Date()) => history.filter(w => isPlanWorkout(w) && weekKeyOf(w.logged_at) === weekKeyOf(now)).length;
+const weekFull = (lifts, hard) => lifts >= WEEKLY_LIFTS.max || (lifts >= WEEKLY_LIFTS.min && hard >= WEEKLY_LIFTS.hard) || hard > WEEKLY_LIFTS.hard;
+/* The day after basketball, heavy legs wait — unless waiting would leave the
+   week short of three lifts. */
+export function legsShouldWait({ history = [], gameDows = DEFAULT_GAME_DOWS, pickupDows = DEFAULT_PICKUP_DOWS, restDows = [], date = new Date() }) {
+  const off = [...gameDows, ...pickupDows, ...restDows];
+  if (![...gameDows, ...pickupDows].includes((date.getDay() + 6) % 7)) return false;
+  let left = 0;
+  for (let dow = date.getDay(); dow !== 0;) { dow = (dow + 1) % 7; if (!off.includes(dow)) left++; }
+  return liftsThisWeek(history, date) + left >= WEEKLY_LIFTS.min;
+}
+
 /* What today should be. One calendar rule: no heavy legs within 2 days of a
    game — a legs session swaps for Upper (or Zone 2 if Upper was in the last
    2 days). A session already done today means nothing else is crammed in. */
@@ -359,29 +374,28 @@ export function todayPlan({ history = [], cardioSessions = [], gameDows = DEFAUL
     if (upperRecent) return { ...base, kind: 'conditioning', session: null, reason: `Game ${gameDay} — legs wait, and you did Upper recently. Zone 2 today; ${SESSIONS[next].name} after the game.` };
     return { ...base, kind: 'lift', session: 'upper', swapped: next, reason: `Game ${gameDay} — legs stay fresh. Upper today; ${SESSIONS[next].name} after the game.` };
   }
-  if (hard >= 4) return { ...base, kind: 'conditioning', session: null, overload: true, reason: `${hard} hard sessions this week already — Zone 2 today keeps you fresh.` };
+  if (weekFull(liftsThisWeek(history, now), hard)) return { ...base, kind: 'conditioning', session: null, overload: true, reason: `${hard} hard sessions this week already — Zone 2 today keeps you fresh.` };
   return { ...base, kind: 'lift', session: next, last };
 }
 
 /* The next day that suits a lift, after today, and what each day until then is
    for. Uses todayPlan's rules for each day, plus: no lifting on rest, league or
-   pickup days, and no heavy legs the day after basketball. Games still to come
-   that week count toward the 4-hard-session limit. */
+   pickup days, and legs wait the day after basketball (legsShouldWait). Games
+   still to come that week count toward the weekly limit. */
 export function nextWorkout({ history = [], cardioSessions = [], gameDows = DEFAULT_GAME_DOWS, pickupDows = DEFAULT_PICKUP_DOWS, restDows = [], now = new Date() } = {}) {
   const before = [];
-  const isBall = d => gameDows.includes(d.getDay()) || pickupDows.includes(d.getDay());
   for (let i = 1; i <= 14; i++) {
     const date = startOfDay(now); date.setDate(date.getDate() + i); date.setHours(12);
-    const yesterday = new Date(date); yesterday.setDate(yesterday.getDate() - 1);
     if (gameDows.includes(date.getDay())) { before.push({ date, kind: 'game' }); continue; }
     if (pickupDows.includes(date.getDay())) { before.push({ date, kind: 'pickup' }); continue; }
     if (restDows.includes(date.getDay())) { before.push({ date, kind: 'rest' }); continue; }
     const plan = todayPlan({ history, cardioSessions, gameDows, now: date });
     const planned = before.filter(b => (b.kind === 'game' || b.kind === 'pickup') && weekKeyOf(b.date) === weekKeyOf(date)).length;
     if (plan.kind !== 'lift') { before.push({ date, kind: 'easy', why: plan.overload ? 'full' : 'pregame' }); continue; }
-    if (plan.hard + planned >= 4) { before.push({ date, kind: 'easy', why: 'full' }); continue; }
-    if (SESSIONS[plan.session].lower && isBall(yesterday)) { before.push({ date, kind: 'easy', why: 'postgame' }); continue; }
-    return { date, session: plan.session, swapped: plan.swapped || null, before };
+    const lifts = liftsThisWeek(history, date);
+    if (weekFull(lifts, plan.hard + planned)) { before.push({ date, kind: 'easy', why: 'full' }); continue; }
+    if (SESSIONS[plan.session].lower && legsShouldWait({ history, gameDows, pickupDows, restDows, date })) { before.push({ date, kind: 'easy', why: 'postgame' }); continue; }
+    return { date, session: plan.session, swapped: plan.swapped || null, before, liftNo: lifts + 1 };
   }
   return null;
 }

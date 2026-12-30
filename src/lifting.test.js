@@ -99,9 +99,14 @@ test('game-day guardrail, one session a day, and the hard-session cap', () => {
   expect(tue.reason).toContain('Game Thursday');
   // Already lifted today → done, nothing crammed in.
   expect(todayPlan({ history: monUpper, gameDows: thuLeague, now: new Date('2026-12-21T20:00:00') })).toMatchObject({ kind: 'done', next: 'legsB' });
-  // Four hard sessions this week → Zone 2.
-  const games = [1, 2, 3, 4].map(i => ({ workout_type: 'game', completed_at: `2026-12-1${4 + i}T20:00:00` }));
-  expect(todayPlan({ history: [], cardioSessions: games, gameDows: [], now: new Date('2026-12-19T09:00:00') })).toMatchObject({ kind: 'conditioning', overload: true });
+  // Three lifts always fit next to two games; the fourth lift needs a lighter week.
+  const games = [1, 3].map(i => ({ workout_type: 'game', completed_at: `2026-12-1${4 + i}T20:00:00` }));
+  const lifts = n => ['upper', 'legsB', 'upper', 'legsA'].slice(0, n).map((s, i) => lift(20 + i, s, `2026-12-1${4 + i}T08:00:00`, []));
+  const sat = { gameDows: [], now: new Date('2026-12-19T09:00:00') };
+  expect(todayPlan({ history: lifts(2), cardioSessions: games, ...sat })).toMatchObject({ kind: 'lift' });
+  expect(todayPlan({ history: lifts(3), cardioSessions: games.slice(1), ...sat })).toMatchObject({ kind: 'lift' });
+  expect(todayPlan({ history: lifts(4), ...sat })).toMatchObject({ kind: 'conditioning', overload: true });
+  expect(todayPlan({ history: lifts(3), cardioSessions: games, gameDows: [], now: new Date('2026-12-19T09:00:00') })).toMatchObject({ kind: 'conditioning', overload: true });
 });
 
 test('PRs, XP, levels and active weeks (never broken)', () => {
