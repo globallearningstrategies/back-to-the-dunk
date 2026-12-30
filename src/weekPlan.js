@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { SESSIONS, CONDITIONING, SAMPLE_WEEKS, DEFAULT_GAME_DOWS, DEFAULT_PICKUP_DOWS, todayPlan, nextWorkout, isPlanWorkout, weekStartOf, DELOAD } from './lifting';
+import { SESSIONS, CONDITIONING, SAMPLE_WEEKS, DEFAULT_GAME_DOWS, DEFAULT_PICKUP_DOWS, todayPlan, liftsThisWeek, nextWorkout, legsShouldWait, WEEKLY_LIFTS, isPlanWorkout, weekStartOf, DELOAD } from './lifting';
 import { dayKeyOf } from './pregame';
 import { SessionPreview, ReadinessPicker, DeloadNote } from './LiftWorkout';
 
@@ -34,7 +34,7 @@ function DoneList({ done, stretched, onStretched }) {
 }
 
 const WHY = { postgame: 'Lets your legs recover from basketball.', pregame: 'Keeps your legs fresh for the game.', full: 'You’ve done enough hard work this week.' };
-const DAY = { game: ['League game', 'No lifting.'], pickup: ['Pickup basketball', 'No lifting.'], rest: ['Rest day', ''], easy: ['Easy walk or rest', ''] };
+const DAY = { game: ['League game', 'No lifting.'], pickup: ['Pickup basketball', 'No lifting.'], rest: ['Rest day', ''], easy: ['Zone 2 walk', ''] };
 // The coach's answer to "what next, and when?", with what to do until then.
 function NextWorkout({ next, now }) {
   if (!next) return null;
@@ -47,6 +47,7 @@ function NextWorkout({ next, now }) {
     <h3>{when}: {s.name}</h3>
     <ul>{next.before.map(b => row(b.date, DAY[b.kind][0], WHY[b.why] || DAY[b.kind][1]))}
       {row(next.date, s.title, next.swapped ? 'Upper first, so your legs stay fresh for the game.' : null, true)}</ul>
+    <p>That’s lift {next.liftNo} of {Math.max(WEEKLY_LIFTS.min, next.liftNo)} for the week. Want a 4th gym day? Make it a treadmill walk.</p>
     <p className="engine-muted">Can’t make it that day? No problem, it waits for you.</p>
   </div>;
 }
@@ -95,7 +96,7 @@ export function TodayPlanCard({ history, cardioSessions, gameDows = DEFAULT_GAME
     {label}
     <h2>{s.title}</h2>
     {plan.reason && <p className="lift-reason">{plan.reason}</p>}
-    {s.lower && [...gameDows, ...pickupDows].includes((now.getDay() + 6) % 7) && <p className="lift-reason">Played last night? If your legs feel heavy, take an easy walk today. {s.name} can wait.</p>}
+    {s.lower && legsShouldWait({ history, gameDows, pickupDows, restDows, date: now }) && <p className="lift-reason">Played last night? If your legs feel heavy, take an easy walk today. {s.name} can wait.</p>}
     <p className="engine-muted">Warm-up: {s.warmup}</p>
     {readiness === 'deload' ? <DeloadNote deload={deload} onSkip={onSkipDeload}/> : <ReadinessPicker value={readiness} onChange={setReadiness}/>}
     <SessionPreview sessionId={sessionId} history={history} readiness={readiness} micro={micro}/>
@@ -117,7 +118,7 @@ function DeloadCard({ deload, onStart, onSkip }) {
     <h2>Week of {shortDate(deload.next)}</h2>
     <div className="deload-dots" role="img" aria-label={`${deload.weeks} of ${DELOAD.due} training weeks done`}>{Array.from({ length: DELOAD.due }, (_, i) => <i key={i} data-done={i < deload.weeks ? 'true' : undefined}/>)}</div>
     <p className="engine-muted">{deload.postponed ? `Postponed this week. ${deload.overdue ? `You’re ${deload.weeks} weeks in, so don’t put it off again.` : 'It comes back on Monday.'}`
-      : `${deload.weeks} of ${DELOAD.due} training weeks done. You’ll get a notification that Monday morning. It can come sooner (after ${DELOAD.early} weeks) if your lifts stall. A week with no lifting counts as a break and restarts the count.`}</p>
+      : `${deload.weeks} of ${DELOAD.due} training weeks done. The Today screen will tell you when it starts. It can come sooner (after ${DELOAD.early} weeks) if your lifts stall. A week with no lifting counts as a break and restarts the count.`}</p>
     <button className="engine-button" onClick={onStart}>Start a deload now</button>
   </section>;
 }
@@ -130,7 +131,7 @@ export function WeekPlan({ stretchLog = {}, history, cardioSessions, gameDows = 
     <section className="engine-card" aria-label="Session queue">
       <span className="engine-label">Your sessions, in order</span>
       <ol className="week-queue">{plan.queue.map((id, i) => <li key={i} data-next={i === 0 ? 'true' : undefined}><strong>{SESSIONS[id].name}</strong>{i === 0 ? <span className="engine-muted"> · next</span> : null}</li>)}</ol>
-      <p className="engine-muted">No fixed days. Busy or sick? Nothing is missed — the next session waits for you. Aim for 3 a week; 3–4 hard sessions in total, counting games and sprints. This week so far: <strong>{plan.hard}</strong>.</p>
+      <p className="engine-muted">No fixed days. Busy or sick? Nothing is missed — the next session waits for you. Your goal is {WEEKLY_LIFTS.min} to {WEEKLY_LIFTS.max} gym days a week: {WEEKLY_LIFTS.min} lifts around your games, plus a treadmill walk for a 4th day. Lifts this week: <strong>{liftsThisWeek(history, now)}</strong>.</p>
       {plan.kind === 'lift' && <button className="engine-button primary" onClick={() => onStartLift(plan.session)}>Start {SESSIONS[plan.session].name}</button>}
       {plan.reason && <p className="lift-reason">{plan.reason}</p>}
     </section>
