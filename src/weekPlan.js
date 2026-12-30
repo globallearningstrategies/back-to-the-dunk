@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { SESSIONS, CONDITIONING, SAMPLE_WEEKS, DEFAULT_GAME_DOWS, DEFAULT_PICKUP_DOWS, todayPlan, isPlanWorkout, weekStartOf, DELOAD } from './lifting';
+import { dayKeyOf } from './pregame';
 import { SessionPreview, ReadinessPicker, DeloadNote } from './LiftWorkout';
 
 /* Sequence, not calendar: sessions rotate Legs A → Upper → Legs B → Upper
@@ -17,7 +18,22 @@ function doneOn(day, { history, cardioSessions }) {
   return { lifts, walks, games, other };
 }
 
-export function TodayPlanCard({ history, cardioSessions, gameDows = DEFAULT_GAME_DOWS, micro = false, deload, onSkipDeload, hasDraft, draftLabel, onResume, onStartLift, onWalk, onStartWalk, onStretch, onWarmup, now = new Date() }) {
+// What is already recorded today, one line each, so there is no guessing.
+function DoneList({ done, stretched, onStretched }) {
+  const walks = done.walks.map(w => {
+    const e = (w.exercises || [])[0] || {};
+    return { key: w.id, name: e.pace === 'brisk' ? 'Zone 2 walk' : 'Walk', detail: [e.duration && `${e.duration} min`, e.speed > 0 && `${e.speed} mph`, e.incline > 0 && `${e.incline}% incline`].filter(Boolean).join(' · ') };
+  });
+  const lifts = done.lifts.map(w => ({ key: w.id, name: w.session_name, detail: `${(w.exercises || []).length} exercises` }));
+  return <ul className="done-list" aria-label="Logged today">
+    {[...lifts, ...walks].map(x => <li key={x.key} data-done="true"><span className="done-mark" aria-hidden="true">✓</span><span><strong>{x.name}</strong><span className="engine-muted">{x.detail ? `${x.detail} · ` : ''}logged</span></span></li>)}
+    {!walks.length && <li><span className="done-mark" aria-hidden="true"/><span><strong>Zone 2 walk</strong><span className="engine-muted">Not logged today</span></span></li>}
+    <li data-done={stretched || undefined}><span className="done-mark" aria-hidden="true">{stretched ? '✓' : ''}</span><span><strong>Stretch</strong><span className="engine-muted">{stretched ? 'logged' : 'Not logged today'}</span></span>
+      {onStretched && <button className="engine-link" onClick={() => onStretched(!stretched)}>{stretched ? 'Undo' : 'I did it'}</button>}</li>
+  </ul>;
+}
+
+export function TodayPlanCard({ history, cardioSessions, gameDows = DEFAULT_GAME_DOWS, micro = false, deload, onSkipDeload, hasDraft, draftLabel, onResume, onStartLift, onWalk, onStartWalk, onStretch, stretchLog = {}, onStretched, onWarmup, now = new Date() }) {
   const plan = todayPlan({ history, cardioSessions, gameDows, now });
   const [feel, setReadiness] = useState('normal');
   const readiness = deload && deload.active ? 'deload' : feel;
@@ -31,12 +47,14 @@ export function TodayPlanCard({ history, cardioSessions, gameDows = DEFAULT_GAME
   </section>;
   const game = cardioSessions.some(c => c.workout_type === 'game' && dayKey(c.completed_at) === dayKey(now));
   const gameToday = gameDows.includes(now.getDay());
+  const stretched = !!stretchLog[dayKeyOf(now)];
   if (plan.kind === 'done') return <section className="engine-card today-plan" aria-label="Today's plan">
     {label}
     <h2>{plan.done.session_name} done ✓</h2>
+    <DoneList done={doneOn(now, { history, cardioSessions })} stretched={stretched} onStretched={onStretched}/>
     <p className="engine-muted">One session a day is plenty. Next up: <strong>{SESSIONS[plan.next].name}</strong>, whenever you’re ready.</p>
     <div className="engine-actions">{onStartWalk && <button className="engine-button primary" onClick={onStartWalk}>Start a zone 2 walk</button>}
-    {onStretch && <button className="engine-button" onClick={() => onStretch(plan.done.session_name === SESSIONS.upper.name ? 'upper' : 'legs')}>Stretch</button>}
+    {onStretch && !stretched && <button className="engine-button" onClick={() => onStretch(plan.done.session_name === SESSIONS.upper.name ? 'upper' : 'legs')}>Start stretching</button>}
     {onWalk && <button className="engine-button" onClick={onWalk}>Log an easy walk</button>}</div>
   </section>;
   const sessionId = plan.kind === 'lift' ? plan.session : override ? plan.next : null;
@@ -83,7 +101,7 @@ function DeloadCard({ deload, onStart, onSkip }) {
   </section>;
 }
 
-export function WeekPlan({ history, cardioSessions, gameDows = DEFAULT_GAME_DOWS, pickupDows = DEFAULT_PICKUP_DOWS, deload, onStartDeload, onSkipDeload, onStartLift, onWarmup, onWalk, now = new Date() }) {
+export function WeekPlan({ stretchLog = {}, history, cardioSessions, gameDows = DEFAULT_GAME_DOWS, pickupDows = DEFAULT_PICKUP_DOWS, deload, onStartDeload, onSkipDeload, onStartLift, onWarmup, onWalk, now = new Date() }) {
   const plan = todayPlan({ history, cardioSessions, gameDows, now });
   const start = weekStartOf(now);
   const todayK = dayKey(now);
@@ -103,7 +121,7 @@ export function WeekPlan({ history, cardioSessions, gameDows = DEFAULT_GAME_DOWS
         const isToday = dayKey(day) === todayK;
         const d = doneOn(day, { history, cardioSessions });
         const tag = gameDows.includes(dow) ? 'Game' : pickupDows.includes(dow) ? 'Pickup' : null;
-        const bits = [...d.lifts.map(w => `${w.session_name} ✓`), ...d.games.map(() => 'Game ✓'), ...(d.walks.length ? ['Walk ✓'] : []), ...(d.other.length ? [`${d.other.length} other ✓`] : [])];
+        const bits = [...d.lifts.map(w => `${w.session_name} ✓`), ...d.games.map(() => 'Game ✓'), ...(d.walks.length ? ['Walk ✓'] : []), ...(stretchLog[dayKeyOf(day)] ? ['Stretch ✓'] : []), ...(d.other.length ? [`${d.other.length} other ✓`] : [])];
         return <div className={`week-row${isToday ? ' today' : ''}`} data-kind={tag ? 'game' : bits.length ? 'lift' : 'rest'} data-status={bits.length ? 'done' : ''} key={dow}>
           <div className="week-day"><span>{day.toLocaleDateString(undefined, { weekday: 'short' })}</span><strong>{day.getDate()}</strong></div>
           <div className="week-body">

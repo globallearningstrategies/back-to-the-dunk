@@ -3,7 +3,8 @@ import { beep, speak, vibrate } from './model';
 import { ExerciseArt } from './exerciseArt';
 
 /* Guided stretching at the end of a workout. 30 seconds a side: long enough to
-   loosen a muscle, and longer holds add little. Nothing is logged.
+   loosen a muscle, and longer holds add little. Reaching the end ticks the day
+   off in the synced `stretch` map (see App.js).
    The position comes from elapsed time alone, so a locked phone or a reload
    picks up in the right place. */
 export const HOLD = 30, READY = 6;
@@ -30,7 +31,7 @@ export function stretchAt(list, elapsed) {
   return { done: false, seg, index: Math.floor(seg / 2), side: seg % 2, ready, left: Math.ceil((ready ? READY : SEG) - into) };
 }
 
-export function StretchFlow({ flow, setFlow, onExit }) {
+export function StretchFlow({ flow, setFlow, onExit, onDone }) {
   const [now, setNow] = useState(Date.now());
   const { elapsed: before, startedAt } = flow.timer;
   const running = !!startedAt;
@@ -55,6 +56,8 @@ export function StretchFlow({ flow, setFlow, onExit }) {
     return () => { active = false; if (lock) lock.release().catch(() => {}); };
   }, [running, at.done]);
 
+  useEffect(() => { if (started && at.done && onDone) onDone(flow.at); }, [started, at.done]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const go = seconds => { const t = Date.now(); setNow(t); setFlow({ ...flow, timer: { elapsed: Math.max(0, seconds), startedAt: t } }); };
   const pause = () => setFlow({ ...flow, timer: { elapsed: Math.max(0.01, elapsed), startedAt: null } });
   const caution = flow.upper ? 'Shoulder still sore? Skip any stretch that hurts it.' : null;
@@ -72,7 +75,7 @@ export function StretchFlow({ flow, setFlow, onExit }) {
   </section>;
 
   if (at.done) return <section className="engine-card z2" aria-label="Stretching">
-    <h2>Stretching done ✓</h2><p>You’re finished for today. Great work.</p>
+    <h2>Stretching done ✓</h2><p>It’s logged. You’re finished for today. Great work.</p>
     <button className="engine-button primary lift-big" onClick={onExit}>Finish</button>
   </section>;
 
