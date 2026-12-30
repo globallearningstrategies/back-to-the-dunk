@@ -332,3 +332,6 @@ a.lift-rest-float { display: flex; align-items: center; justify-content: center;
 .z2-clock { text-align: center; font-size: 72px; font-weight: 800; letter-spacing: -.03em; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .z2-center { text-align: center; }
 .z2 .lift-big { margin: 0; }
+.stretch-now { display: flex; align-items: center; justify-content: center; gap: 14px; }
+.stretch-now strong { font-size: 64px; font-weight: 800; line-height: 1; min-width: 84px; text-align: right; font-variant-numeric: tabular-nums; }
+.stretch-now span { font-size: 18px; font-weight: 700; }

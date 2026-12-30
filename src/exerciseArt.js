@@ -64,6 +64,27 @@ const squatBot = { hip: [80, 100], torso: -58, ank: [102, 131.5], hand: [95, 70]
 const benchPose = (hand, el) => ({ hip: [118, 92], torso: 180, ank: [142, 131.5], hand, el });
 
 export const DRAWINGS = {
+  // Stretches (StretchFlow.js)
+  sthip: { find: 'Open floor and something soft under your knee.',
+    A: { hip: [94, 101], torso: -90, ank: [126, 131.5], ank2: [58, 129], foot2: 180, knee2: -1, hand: [114, 94] }, B: { hip: [103, 104], torso: -93, ank: [126, 131.5], ank2: [58, 129], foot2: 180, knee2: -1, hand: [122, 100] }, gear: [floor] },
+  stham: { find: 'A bench or a low step.',
+    A: { hip: [84, 73], torso: -88, ank: [138, 97], foot: -80, ank2: [84, 131.5], hand: [104, 76] }, B: { hip: [82, 74], torso: -48, ank: [138, 97], foot: -80, ank2: [84, 131.5], hand: [130, 78] },
+    gear: [floor, { t: 'rect', x: 124, y: 104, w: 50, h: 7, r: 3 }, { t: 'line', a: [130, 111], b: [130, 132] }, { t: 'line', a: [168, 111], b: [168, 132] }] },
+  stglute: { find: 'A bench to sit on.',
+    A: { hip: [84, 98], torso: -90, ank: [112, 131.5], ank2: [116, 96], foot2: -10, knee2: -1, hand: [106, 88] }, B: { hip: [84, 98], torso: -58, ank: [112, 131.5], ank2: [116, 96], foot2: -10, knee2: -1, hand: [116, 90] },
+    gear: [floor, { t: 'rect', x: 48, y: 103, w: 50, h: 7, r: 3 }, { t: 'line', a: [54, 110], b: [54, 132] }, { t: 'line', a: [92, 110], b: [92, 132] }] },
+  stcalf: { find: 'A wall.',
+    A: { hip: [90, 77], torso: -66, ank: [116, 131.5], ank2: [68, 131.5], hand: [147, 58] }, B: { hip: [98, 82], torso: -62, ank: [116, 131.5], ank2: [68, 131.5], hand: [147, 58] },
+    gear: [floor, { t: 'line', a: [152, -14], b: [152, 132], cls: 'xa-thick' }] },
+  stchest: { find: 'A door frame or a machine’s upright post.',
+    A: { hip: [98, 74], torso: -90, ank: [112, 131.5], ank2: [86, 131.5], hand: [90, 22], el: [88, 42] }, B: { hip: [110, 76], torso: -88, ank: [122, 131.5], ank2: [86, 131.5], hand: [90, 22], el: [92, 42] },
+    gear: [floor, { t: 'line', a: [84, -14], b: [84, 132], cls: 'xa-thick' }] },
+  stshoulder: { find: 'Just you. (Drawing is from the front.)',
+    A: { front: true, hip: [100, 73], torso: -90, ank: [92, 131.5], ank2: [108, 131.5], hand: [116, 76], el: [112, 56], hand2: [84, 76], el2: [88, 56] },
+    B: { front: true, hip: [100, 73], torso: -90, ank: [92, 131.5], ank2: [108, 131.5], hand: [74, 44], el: [94, 44], hand2: [96, 42], el2: [82, 56] }, gear: [floor] },
+  stlat: { find: 'A sturdy post or rack you can hold at waist height.',
+    A: { hip: [90, 74], torso: -52, ank: [88, 131.5], hand: [148, 66] }, B: { hip: [72, 85], torso: -14, ank: [88, 131.5], hand: [148, 66] },
+    gear: [floor, { t: 'line', a: [152, -14], b: [152, 132], cls: 'xa-thick' }] },
   squat: { find: 'A squat rack with a barbell on hooks at shoulder height.', A: squatTop, B: squatBot, gear: [floor, { t: 'line', a: [70, -10], b: [70, 132] }, { t: 'line', a: [134, -10], b: [134, 132] }], load: [plate('sh', [-4, -3])] },
   ssb: { find: 'A squat rack with the safety squat bar: a padded yoke with two handles that come forward.', A: squatTop, B: squatBot, gear: [floor, { t: 'line', a: [70, -10], b: [70, 132] }, { t: 'line', a: [134, -10], b: [134, 132] }], load: [plate('sh', [-4, -3]), { t: 'seg', at: 'sh', a: [0, -2], b: [16, 6] }] },
   smithsquat: { find: 'The Smith machine: a barbell locked inside two steel rails that only move up and down.', A: { ...squatTop, ank: [110, 131.5] }, B: { ...squatBot, hip: [88, 100], ank: [110, 131.5] }, gear: [floor, { t: 'line', a: [92, -20], b: [92, 132], cls: 'xa-rail' }, { t: 'line', a: [104, -20], b: [104, 132], cls: 'xa-rail' }], load: [plate('sh', [-2, -3])] },

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { beep, vibrate, fireNotification } from './model';
 import { ZoneTwoFlow, zoneTwoLive } from './ZoneTwoFlow';
+import { StretchFlow, stretchLive } from './StretchFlow';
 import { LiftWorkout, LiftPlanCard } from './LiftWorkout';
 
 function IntervalFlow({ draft, onSave, busy }) {
@@ -53,15 +54,16 @@ function IntervalFlow({ draft, onSave, busy }) {
   </section>;
 }
 
-export function TrainWorkspace({ draft, history, onStart, onStartTimer, onRest, onSaveLift, onStartLift, nextSession, micro, deload, onSkipDeload, onSaveConditioning, onFastBreak, onThrees, onWarmup, onBriskWalk, onLog, onWalk, onDyno, treadmill, age, onSaveZoneTwo, onExitZoneTwo, busy }) {
+export function TrainWorkspace({ draft, history, onStart, onStartTimer, onRest, onSaveLift, onStartLift, nextSession, micro, deload, onSkipDeload, onSaveConditioning, onFastBreak, onThrees, onWarmup, onBriskWalk, onLog, onWalk, onDyno, treadmill, age, onSaveZoneTwo, onExitZoneTwo, onExitStretch, busy }) {
   const {setFlow} = draft;
-  const flow = draft.flow?.mode==='zone2' && !zoneTwoLive(draft.flow) ? {active:false,mode:'plan'} : draft.flow;
+  const flow = (draft.flow?.mode==='zone2' && !zoneTwoLive(draft.flow)) || (draft.flow?.mode==='stretch' && !stretchLive(draft.flow)) ? {active:false,mode:'plan'} : draft.flow;
   const [confirmDiscard,setConfirmDiscard] = useState(false);
   const [timerClosed,setTimerClosed] = useState(false);
   const exitTimer = () => {
     setFlow({active:false,mode:'lift'});
     draft.dismissResume();setConfirmDiscard(false);setTimerClosed(true);
   };
+  if(flow?.active && flow.mode==='stretch') return <StretchFlow flow={flow} setFlow={setFlow} onExit={onExitStretch}/>;
   if(flow?.active && flow.mode==='zone2') return <ZoneTwoFlow flow={flow} setFlow={setFlow} treadmill={treadmill} age={age} busy={busy} onSave={onSaveZoneTwo} onExit={onExitZoneTwo}/>;
   if(flow?.active && flow.mode==='plan') return <LiftWorkout draft={draft} history={history} onRest={onRest} onSave={onSaveLift} onExit={()=>setFlow({...flow,active:false})} busy={busy}/>;
   if(flow?.active && flow.mode!=='lift') return <><div className="engine-row" style={{marginBottom:12}}><span className="engine-label">{flow.mode==='lift'?'Workout in progress':'Optional timer'}</span>{flow.mode==='lift' ? <button className="engine-link" onClick={()=>setConfirmDiscard(!confirmDiscard)}>Change session</button> : <button className="engine-button" disabled={busy} onClick={exitTimer}>Exit timer</button>}</div>

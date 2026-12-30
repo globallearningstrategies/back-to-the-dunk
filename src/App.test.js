@@ -241,6 +241,8 @@ test('Sweat440 is gone: the Lift tile opens the session queue, Settings holds ga
   // Saving the lift goes straight to an optional zone 2 walk.
   expect(div.textContent).toContain('Finish with a zone 2 walk');
   await click('No time today');
+  expect(div.textContent).toContain('Hip flexor stretch');
+  await click('Skip stretching today');
   expect(div.querySelector('[aria-label="Today\'s plan"]').textContent).toContain('Legs A done');
   expect(query.insert.mock.calls.some(c=>c[0].session_name==='Treadmill Walk')).toBe(false);
   await click('Start a zone 2 walk');
