@@ -17,7 +17,7 @@ function doneOn(day, { history, cardioSessions }) {
   return { lifts, walks, games, other };
 }
 
-export function TodayPlanCard({ history, cardioSessions, gameDows = DEFAULT_GAME_DOWS, micro = false, deload, onSkipDeload, hasDraft, draftLabel, onResume, onStartLift, onWalk, onStartWalk, onWarmup, now = new Date() }) {
+export function TodayPlanCard({ history, cardioSessions, gameDows = DEFAULT_GAME_DOWS, micro = false, deload, onSkipDeload, hasDraft, draftLabel, onResume, onStartLift, onWalk, onStartWalk, onStretch, onWarmup, now = new Date() }) {
   const plan = todayPlan({ history, cardioSessions, gameDows, now });
   const [feel, setReadiness] = useState('normal');
   const readiness = deload && deload.active ? 'deload' : feel;
@@ -36,6 +36,7 @@ export function TodayPlanCard({ history, cardioSessions, gameDows = DEFAULT_GAME
     <h2>{plan.done.session_name} done ✓</h2>
     <p className="engine-muted">One session a day is plenty. Next up: <strong>{SESSIONS[plan.next].name}</strong>, whenever you’re ready.</p>
     <div className="engine-actions">{onStartWalk && <button className="engine-button primary" onClick={onStartWalk}>Start a zone 2 walk</button>}
+    {onStretch && <button className="engine-button" onClick={() => onStretch(plan.done.session_name === SESSIONS.upper.name ? 'upper' : 'legs')}>Stretch</button>}
     {onWalk && <button className="engine-button" onClick={onWalk}>Log an easy walk</button>}</div>
   </section>;
   const sessionId = plan.kind === 'lift' ? plan.session : override ? plan.next : null;
