@@ -347,3 +347,7 @@ a.lift-rest-float { display: flex; align-items: center; justify-content: center;
 .next-workout li > span:last-child { display: flex; flex-direction: column; }
 .next-day { width: 38px; flex: none; color: var(--secondary); font-weight: 600; }
 .next-workout [data-lift] .next-day, .next-workout [data-lift] strong { color: var(--action); }
+.ball-picker { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
+.engine-card > .ball-picker:only-child { margin: 0; padding: 0; border: 0; }
+.ball-picker p { margin: 4px 0 10px; }
+.engine-app .ball-picker .engine-chips { flex-wrap: wrap; margin: 0; padding: 0; }

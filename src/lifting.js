@@ -122,14 +122,28 @@ export const SAMPLE_WEEKS = [
 // Basketball defaults: Thursday league is the game (guardrail); Tuesday pickup is a hard session.
 export const DEFAULT_GAME_DOWS = [4];
 export const DEFAULT_PICKUP_DOWS = [2];
-// Used by the conditioning planner: both basketball nights.
-export const GAME_DOWS = [2, 4];
 
 const round5 = n => Math.round(n / 5) * 5;
 const roundTo = (n, step) => Math.round(n / step) * step;
 const startOfDay = d => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
 export const weekStartOf = d => { const x = startOfDay(d); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
 export const weekKeyOf = d => { const x = weekStartOf(d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+const ymdOf = d => { const x = new Date(d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+/* Is there basketball on a date? → 'game' (league) | 'pickup' | null.
+   Neither is automatic (pickup is optional, the league has off weeks), so a day
+   only counts once the owner taps it. `ballDays`: { 'YYYY-MM-DD': true | false }.
+   Games already logged count too. */
+export const ballCalendar = ({ gameDows = DEFAULT_GAME_DOWS, ballDays = {}, games = [] } = {}) => {
+  const played = new Set(games.map(g => ymdOf(g.completed_at)));
+  return date => {
+    const key = ymdOf(date);
+    if (!played.has(key) && ballDays[key] !== true) return null;
+    return gameDows.includes(new Date(date).getDay()) ? 'game' : 'pickup';
+  };
+};
+// Without a calendar, the weekdays alone decide.
+const byWeekday = (gameDows, pickupDows = []) => d => gameDows.includes(d.getDay()) ? 'game' : pickupDows.includes(d.getDay()) ? 'pickup' : null;
+const plusDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 const sameDay = (a, b) => startOfDay(a).getTime() === startOfDay(b).getTime();
 
 const SESSION_BY_NAME = Object.fromEntries(Object.values(SESSIONS).map(s => [s.name, s.id]));
@@ -349,24 +363,24 @@ export const liftsThisWeek = (history, now = new Date()) => history.filter(w => 
 const weekFull = (lifts, hard) => lifts >= WEEKLY_LIFTS.max || (lifts >= WEEKLY_LIFTS.min && hard >= WEEKLY_LIFTS.hard) || hard > WEEKLY_LIFTS.hard;
 /* The day after basketball, heavy legs wait — unless waiting would leave the
    week short of three lifts. */
-export function legsShouldWait({ history = [], gameDows = DEFAULT_GAME_DOWS, pickupDows = DEFAULT_PICKUP_DOWS, restDows = [], date = new Date() }) {
-  const off = [...gameDows, ...pickupDows, ...restDows];
-  if (![...gameDows, ...pickupDows].includes((date.getDay() + 6) % 7)) return false;
+export function legsShouldWait({ history = [], gameDows = DEFAULT_GAME_DOWS, pickupDows = DEFAULT_PICKUP_DOWS, restDows = [], date = new Date(), ball = byWeekday(gameDows, pickupDows) }) {
+  if (!ball(plusDays(date, -1))) return false;
   let left = 0;
-  for (let dow = date.getDay(); dow !== 0;) { dow = (dow + 1) % 7; if (!off.includes(dow)) left++; }
+  for (let d = date; d.getDay() !== 0;) { d = plusDays(d, 1); if (!ball(d) && !restDows.includes(d.getDay())) left++; }
   return liftsThisWeek(history, date) + left >= WEEKLY_LIFTS.min;
 }
 
 /* What today should be. One calendar rule: no heavy legs within 2 days of a
    game — a legs session swaps for Upper (or Zone 2 if Upper was in the last
    2 days). A session already done today means nothing else is crammed in. */
-export function todayPlan({ history = [], cardioSessions = [], gameDows = DEFAULT_GAME_DOWS, now = new Date() } = {}) {
+export function todayPlan({ history = [], cardioSessions = [], gameDows = DEFAULT_GAME_DOWS, now = new Date(), ball = byWeekday(gameDows) } = {}) {
   const { next, last } = queueNext(history);
   const doneToday = history.filter(w => isPlanWorkout(w) && sameDay(w.logged_at, now));
   const hard = hardThisWeek(history, cardioSessions, now);
   const base = { next, queue: upcoming(next), hard };
   if (doneToday.length) return { ...base, kind: 'done', done: doneToday[0], session: null };
-  const gameIn = [0, 1, 2].find(i => gameDows.includes((now.getDay() + i) % 7));
+  if (ball(now) === 'pickup') return { ...base, kind: 'ball', session: null, reason: 'Pickup is your workout today. No lifting needed.' };
+  const gameIn = [0, 1, 2].find(i => ball(plusDays(now, i)) === 'game');
   if (SESSIONS[next].lower && gameIn != null) {
     const gameDay = gameIn === 0 ? 'today' : gameIn === 1 ? 'tomorrow' : DOW[(now.getDay() + gameIn) % 7];
     const lastUpper = history.filter(w => sessionIdOf(w) === 'upper').sort((a, b) => new Date(b.logged_at) - new Date(a.logged_at))[0];
@@ -375,6 +389,7 @@ export function todayPlan({ history = [], cardioSessions = [], gameDows = DEFAUL
     return { ...base, kind: 'lift', session: 'upper', swapped: next, reason: `Game ${gameDay} — legs stay fresh. Upper today; ${SESSIONS[next].name} after the game.` };
   }
   if (weekFull(liftsThisWeek(history, now), hard)) return { ...base, kind: 'conditioning', session: null, overload: true, reason: `${hard} hard sessions this week already — Zone 2 today keeps you fresh.` };
+  if ([1, 2].every(i => history.some(w => isPlanWorkout(w) && sameDay(w.logged_at, plusDays(now, -i))))) return { ...base, kind: 'conditioning', session: null, overload: true, spacing: true, reason: 'You lifted two days in a row. An easy zone 2 day lets your body catch up.' };
   return { ...base, kind: 'lift', session: next, last };
 }
 
@@ -382,19 +397,18 @@ export function todayPlan({ history = [], cardioSessions = [], gameDows = DEFAUL
    for. Uses todayPlan's rules for each day, plus: no lifting on rest, league or
    pickup days, and legs wait the day after basketball (legsShouldWait). Games
    still to come that week count toward the weekly limit. */
-export function nextWorkout({ history = [], cardioSessions = [], gameDows = DEFAULT_GAME_DOWS, pickupDows = DEFAULT_PICKUP_DOWS, restDows = [], now = new Date() } = {}) {
+export function nextWorkout({ history = [], cardioSessions = [], gameDows = DEFAULT_GAME_DOWS, pickupDows = DEFAULT_PICKUP_DOWS, restDows = [], now = new Date(), ball = byWeekday(gameDows, pickupDows) } = {}) {
   const before = [];
   for (let i = 1; i <= 14; i++) {
     const date = startOfDay(now); date.setDate(date.getDate() + i); date.setHours(12);
-    if (gameDows.includes(date.getDay())) { before.push({ date, kind: 'game' }); continue; }
-    if (pickupDows.includes(date.getDay())) { before.push({ date, kind: 'pickup' }); continue; }
+    if (ball(date)) { before.push({ date, kind: ball(date) }); continue; }
     if (restDows.includes(date.getDay())) { before.push({ date, kind: 'rest' }); continue; }
-    const plan = todayPlan({ history, cardioSessions, gameDows, now: date });
+    const plan = todayPlan({ history, cardioSessions, ball, now: date });
     const planned = before.filter(b => (b.kind === 'game' || b.kind === 'pickup') && weekKeyOf(b.date) === weekKeyOf(date)).length;
-    if (plan.kind !== 'lift') { before.push({ date, kind: 'easy', why: plan.overload ? 'full' : 'pregame' }); continue; }
+    if (plan.kind !== 'lift') { before.push({ date, kind: 'easy', why: plan.spacing ? 'spacing' : plan.overload ? 'full' : 'pregame' }); continue; }
     const lifts = liftsThisWeek(history, date);
     if (weekFull(lifts, plan.hard + planned)) { before.push({ date, kind: 'easy', why: 'full' }); continue; }
-    if (SESSIONS[plan.session].lower && legsShouldWait({ history, gameDows, pickupDows, restDows, date })) { before.push({ date, kind: 'easy', why: 'postgame' }); continue; }
+    if (SESSIONS[plan.session].lower && legsShouldWait({ history, ball, restDows, date })) { before.push({ date, kind: 'easy', why: 'postgame' }); continue; }
     return { date, session: plan.session, swapped: plan.swapped || null, before, liftNo: lifts + 1 };
   }
   return null;

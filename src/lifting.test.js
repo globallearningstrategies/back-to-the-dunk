@@ -1,6 +1,6 @@
 import { EXERCISES, SESSIONS, prescribe, exerciseHistory, progressionLine, personalRecords, prsForWorkout, liftXP, levelThreshold,
   liftStreak, liftBadges, strengthScore, dunkMeter, weeklyVolume, topSetSeries, workoutPayload, setsOf, e1rm,
-  sessionExercises, queueNext, upcoming, todayPlan, rememberedChoice, wipedLoad, rampSets, deloadStatus, deloadLoad, GAME_DOWS, DEFAULT_GAME_DOWS } from './lifting';
+  sessionExercises, queueNext, upcoming, todayPlan, rememberedChoice, wipedLoad, rampSets, deloadStatus, deloadLoad, DEFAULT_GAME_DOWS } from './lifting';
 
 // The owner's real history shape: old records without set_details.
 const legacy = [
@@ -30,7 +30,6 @@ test('sessions are compound-first, swaps stay in their slot, and every barbell s
   expect(EXERCISES.lat.note).toContain('never behind the neck');
   expect(sessionExercises('upper', { finishers: ['curl', 'lateral', 'facepull'] }).filter(x => x.finisher)).toHaveLength(2);
   expect(sessionExercises('legsA', { choice: { squat: 'legpress', hinge: 'bench' } }).map(x => x.def.id).slice(0, 2)).toEqual(['legpress', 'dbrdl']);
-  expect(GAME_DOWS).toEqual([2, 4]); expect(DEFAULT_GAME_DOWS).toEqual([4]);
 });
 
 test('existing history carries into the new plan', () => {
