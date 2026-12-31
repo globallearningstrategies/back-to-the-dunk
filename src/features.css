@@ -349,3 +349,6 @@ a.lift-rest-float { display: flex; align-items: center; justify-content: center;
 .lift-ticks > * { flex: 1; height: 44px; border-radius: 12px; border: 1px dashed var(--line); background: none; }
 .lift-ticks button { border: none; background: #2f9e44; color: #fff; font: inherit; font-weight: 800; cursor: pointer; }
 .lift .xa-big { max-height: 160px; }
+.lift-lasttime { margin: 4px 0 8px; font-size: 17px; font-weight: 700; color: #e3b23c; }
+.engine-app[data-theme="light"] .lift-lasttime { color: #8a6200; }
+.lift-now .plate-stack-svg { max-width: 210px; }

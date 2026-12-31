@@ -225,3 +225,11 @@ describe('WeightVisual', () => {
     expect(div.textContent).toContain('Each side: 25 + 5');
   });
 });
+
+test('a short stack keeps the pin in the middle', () => {
+  const d = document.createElement('div'); document.body.appendChild(d);
+  const r = require('react-dom/client').createRoot(d);
+  require('react').act(() => r.render(<WeightVisual kind="stack" weight={50} rows={5}/>));
+  expect([...d.querySelectorAll('.plate-stack-row')].map(x => Number(x.dataset.weight))).toEqual([40, 45, 50, 55, 60]);
+  require('react').act(() => r.unmount()); d.remove();
+});
