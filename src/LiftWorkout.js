@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState, useRef } from 'react';
 import { beep, vibrate, speak } from './model';
-import { WeightVisual, eachSideText } from './plates';
+import { WeightVisual, eachSideText, platesPerSide } from './plates';
 import { ExerciseArt, DRAWINGS } from './exerciseArt';
 import { GUIDE } from './coachGuide';
 import { isIosHomeApp, phoneTimerReady, phoneTimerUrl } from './PhoneTimer';
@@ -68,39 +68,26 @@ export function loadHint(def, w) {
 // logs, progression and PRs stay on the plates added.
 export const machineTotal = (def, w) => def.armWeight ? `${w || 0} lb plates + ${def.armWeight * 2} lb machine = ${(w || 0) + def.armWeight * 2} lb total` : null;
 
-/* The coach's one instruction right now. */
-export function coachStep({ def, entry, ramp, weight, isLast, nextDef, needsRating, deload }) {
-  const warm = entry.warm || [];
-  const r = ramp.findIndex((_, i) => !warm[i]);
-  if (r >= 0 && !entry.sets.some(x => x.done)) return { key: `w${r}`, title: `Warm-up ${r + 1} of ${ramp.length}: ${ramp[r].reps} easy reps at ${loadText(def, ramp[r].weight)}`,
-    detail: `${loadHint(def, ramp[r].weight)} Easy — this just gets you ready. Not counted.`, say: `Warm-up set ${r + 1}. ${ramp[r].reps} easy reps.` };
-  const k = entry.sets.findIndex(x => !x.done);
-  const n = entry.sets.length;
-  const side = def.perSide ? ' on each side' : '';
-  if (k === 0) return { key: 's0', title: `Set 1 of ${n}: ${entry.sets[0].reps} reps${side} at ${loadText(def, weight)}`,
-    detail: `${loadHint(def, weight)} ${deload ? 'It should feel easy. That’s the point this week.' : 'Stop when you have 1–2 good reps left.'} Then tap Done.`, say: `${def.name}. Set 1 of ${n}. ${entry.sets[0].reps} reps${side}.` };
-  if (k > 0) return { key: `s${k}`, title: `Set ${k + 1} of ${n}: ${entry.sets[k].reps} reps${side}`,
-    detail: `Rest ${fmtRest(def.rest)} first — the timer is at the bottom. Same weight. Then go.`, say: `Nice. Rest, then set ${k + 1}. ${entry.sets[k].reps} reps.` };
-  if (needsRating) return { key: 'rate', title: 'All sets done! How did that feel?', detail: 'Tap Easy, Right or Too hard below. The app picks your next weight from it.', say: 'All sets done. How did that feel?' };
-  if (isLast) return { key: 'end', title: 'Last exercise done! 🎉', detail: 'Tap Finish to see your session and save it.', say: 'Last exercise done. Tap finish to save.' };
-  return { key: 'next', title: `Done! Next up: ${nextDef.name}`, detail: DRAWINGS[nextDef.id] ? `Look for: ${DRAWINGS[nextDef.id].find}` : '', say: `Done. Next up, ${nextDef.name}.`, next: nextDef };
+/* The weight in as few words as possible: { big, small, total }. For plates it
+   is what goes on EACH side; the total is only a footnote. */
+export function loadWords(def, w) {
+  if (def.kind === 'bodyweight') return null;
+  if (def.kind === 'weighted') return w ? { big: `+${w} lb`, small: 'dip belt' } : { big: 'No weight', small: 'just your body' };
+  if (def.oneEnd) return { big: `${w} lb`, small: 'on the end of the bar' };
+  if (def.kind === 'dumbbell') return { big: `${w} lb`, small: def.perSide && /One-Arm/.test(def.name) ? 'one dumbbell' : 'in each hand' };
+  if (def.kind === 'stack') return { big: `${w} lb`, small: def.assist ? 'pin · more weight helps more' : 'pin' };
+  const bar = def.kind === 'machine' ? 0 : 45, { perSide } = platesPerSide(w, bar);
+  if (!perSide.length) return { big: bar ? 'Empty bar' : 'No plates', small: 'nothing on the sides' };
+  return { big: perSide.join(' + '), small: def.arms ? 'on each arm' : 'on each side', total: machineTotal(def, w) || `${w} lb total${bar ? ' with the bar' : ''}` };
 }
 
-function CoachCard({ step, onRepeat }) {
-  return <div className="coach" role="status" aria-label="Coach says">
-    <div className="coach-head"><span className="coach-badge" aria-hidden="true">🗣️</span><span className="engine-label">Coach says</span>
-      <button className="coach-say" aria-label="Say it again" onClick={onRepeat}>🔊</button></div>
-    <p className="coach-title">{step.title}</p>
-    {step.detail && <p className="coach-detail">{step.detail}</p>}
-    {step.next && <div className="coach-next"><ExerciseArt id={step.next.id} size="thumb" animate={false} label={`${step.next.name} drawing`}/><span className="engine-muted">Head to this while you rest.</span></div>}
-  </div>;
-}
-
-function HowTo({ id, open }) {
+function HowTo({ id, note }) {
   const g = GUIDE[id];
   if (!g) return null;
-  return <details className="engine-details coach-how" open={open}>
+  return <details className="engine-details coach-how">
     <summary>How to do it</summary>
+    {DRAWINGS[id] && <p className="coach-find"><strong>Look for:</strong> {DRAWINGS[id].find}</p>}
+    {note && <p className="coach-find">{note}</p>}
     <ol className="coach-steps">{g.setup.map(t => <li key={t}>{t}</li>)}</ol>
     <p className="engine-label">Each rep</p>
     <ul className="coach-cues">{g.cues.map(t => <li key={t}>{t}</li>)}</ul>
@@ -154,11 +141,19 @@ export function LiftWorkout({ draft, history, onSave, onRest, onExit, busy }) {
   const doneSets = entries.reduce((n, e) => n + e.sets.filter(s => s.done).length, 0);
   const allDone = entry.sets.length > 0 && entry.sets.every(s => s.done);
   const ramp = index === 0 && !item.finisher ? rampSets(def, weight) : [];
+  // Until the warm-up is done, only the warm-up is on screen.
+  const warmAt = entry.sets.some(s => s.done) ? -1 : ramp.findIndex((_, i) => !(entry.warm || [])[i]);
+  const warming = warmAt >= 0;
   const nextItem = list[index + 1];
-  const step = reviewing ? null : coachStep({ def, entry, ramp, weight, isLast: index === list.length - 1, nextDef: nextItem && nextItem.def,
-    deload, needsRating: !deload && entry.firstTime && def.kind !== 'bodyweight' && !entry.rating });
-  const sayKey = step ? `${def.id}:${step.key}` : null;
-  useEffect(() => { if (step && sayKey) speak(step.say); }, [sayKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const setAt = warming ? -1 : entry.sets.findIndex(x => !x.done);
+  const active = warming ? ramp[warmAt] : setAt >= 0 ? { reps: entry.sets[setAt].reps, weight } : null;
+  const words = active && loadWords(def, active.weight);
+  const needsRating = !deload && entry.firstTime && def.kind !== 'bodyweight' && !entry.rating;
+  // The voice says the same few words that are on screen.
+  const sayKey = reviewing ? null : active ? `${def.id}:${warming ? 'w' : 's'}${warming ? warmAt : setAt}` : `${def.id}:${needsRating ? 'rate' : 'end'}`;
+  const say = !sayKey ? '' : active ? `${warming ? 'Warm-up' : `Set ${setAt + 1}`}. ${words && !(setAt > 0) ? `${words.big.replace(/ \+ /g, ' and ')} ${words.small}. ` : ''}${active.reps} reps${def.perSide ? ' each side' : ''}.`
+    : needsRating ? 'How did that feel?' : nextItem ? `Done. Next, ${nextItem.def.name}.` : 'Done. Tap finish.';
+  useEffect(() => { if (sayKey) speak(say); }, [sayKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const toggleWarm = i => { const warm = [...(entry.warm || [])]; warm[i] = !warm[i]; setEntry({ ...entry, warm }); if (warm[i]) { beep(660, 0.04, 0.1); vibrate(10); } };
   const save = async () => {
     const date = when ? new Date(when) : new Date();
@@ -192,62 +187,55 @@ export function LiftWorkout({ draft, history, onSave, onRest, onExit, busy }) {
       <button className="engine-button primary lift-big" disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save workout'}</button>
       <button className="engine-link" style={{ width: '100%' }} onClick={() => go(list.length - 1)}>Back to last exercise</button>
     </div> : <>
-      <span className="engine-label lift-slot">{item.label}</span>
       <h1 className="lift-name">{def.name}</h1>
-      {item.options.length > 1 && <div className="lift-swap-box">
-        <span className="engine-muted">Machine taken, or want something else? Swap for:</span>
-        <div className="engine-chips lift-swaps" role="group" aria-label="Swap within this slot">
-          {item.options.map(id => <button key={id} className="engine-chip" aria-pressed={def.id === id} onClick={() => swapTo(id)}>{EXERCISES[id].name}</button>)}
-        </div>
-      </div>}
       <ExerciseArt id={def.id} label={`How to do ${def.name}`}/>
-      {DRAWINGS[def.id] && <p className="coach-find"><strong>Look for:</strong> {DRAWINGS[def.id].find}</p>}
-      <CoachCard step={step} onRepeat={() => speak(step.say)}/>
-      <p className="engine-muted lift-scheme">{entry.sets.length} sets × {def.min === def.max ? def.min : `${def.min}–${def.max}`} reps{def.perSide ? ' per side' : ''} · rest {fmtRest(def.rest)}{item.finisher ? ' · optional finisher' : ''}</p>
-      <p className="lift-effort">{deload ? 'Easy on purpose: stop with 4 or more reps left.' : def.effort}{def.note ? <span className="engine-muted"> {def.note}</span> : null}</p>
-      <HowTo id={def.id} open={!!entry.firstTime}/>
 
-      <div className="lift-prescription" aria-label="Today's prescription">
-        <div className="lift-last">{line.last}</div>
-        <div className="lift-today">→ {deload ? `Deload: ${def.kind === 'bodyweight' ? '' : `${loadText(def, entry.target?.weight ?? weight)} × `}${def.min}` : line.today}{flow.readiness === 'wiped' && weight !== p.weight && def.kind !== 'bodyweight' ? ` · wiped: ${loadText(def, weight)}` : ''}</div>
-        {deload ? <div className="engine-muted">Fewer sets, lighter weight. Next week continues from your normal weight.</div> : ruleText(def, p) && <div className="engine-muted">{ruleText(def, p)}</div>}
-      </div>
+      <section className="lift-now" data-warm={warming || undefined} aria-label="Do this now">
+        {active ? <>
+          <span className="lift-now-label">{warming ? 'Warm-up' : `Set ${setAt + 1} of ${entry.sets.length}`}</span>
+          {!['bodyweight', 'weighted'].includes(def.kind) && !def.oneEnd && <WeightVisual kind={visualKind(def)} weight={active.weight} bar={def.kind === 'machine' ? 0 : undefined}/>}
+          {words && <div className="lift-load" role="group" aria-label={warming ? 'Warm-up weight' : 'Today\'s weight'}>
+            {!warming && <button type="button" className="lift-step" aria-label="Today's weight down" disabled={weight <= (MIN_WEIGHT[def.kind] ?? 0)} onClick={() => setWeight(weight - loadStep)}>−</button>}
+            <span className="lift-load-value"><strong>{words.big}</strong><span>{words.small}</span>{words.total && <small>{words.total}</small>}</span>
+            {!warming && <button type="button" className="lift-step" aria-label="Today's weight up" onClick={() => setWeight(weight + loadStep)}>+</button>}
+          </div>}
+          {warming ? <div className="lift-reps"><strong>{active.reps}</strong> reps</div>
+            : <Stepper label={`Set ${setAt + 1} reps`} value={active.reps} min={0} max={50} unit={def.perSide ? 'reps each side' : 'reps'} onChange={r => setReps(setAt, r)}/>}
+          <button className="engine-button primary lift-big" aria-label={warming ? `Done warm-up ${warmAt + 1}` : `Done set ${setAt + 1}`} onClick={() => warming ? toggleWarm(warmAt) : toggleSet(setAt)}>Done</button>
+          {warming && <button className="engine-link" onClick={() => setEntry({ ...entry, warm: ramp.map(() => true) })}>Skip the warm-up</button>}
+        </> : needsRating ? <div className="lift-rate-now" role="group" aria-label="How did the top set feel">
+          <h2>How did that feel?</h2>
+          <div>{[['easy', 'Easy'], ['right', 'Right'], ['hard', 'Too hard']].map(([k, t]) => <button key={k} className="engine-button lift-big" onClick={() => setEntry({ ...entry, rating: k })}>{t}</button>)}</div>
+        </div> : <>
+          <h2>Done ✓</h2>
+          {nextItem && <><span className="lift-now-label">Next</span><ExerciseArt id={nextItem.def.id} size="thumb" animate={false} label={`${nextItem.def.name} drawing`}/><strong>{nextItem.def.name}</strong></>}
+        </>}
+        {xpFlash && <span className="lift-xp" key={xpFlash.at}>+{xpFlash.xp} XP</span>}
+      </section>
 
-      {ramp.length > 0 && <div className="lift-ramp" aria-label="Warm-up sets">
-        <span className="engine-label">Warm-up first · not counted</span>
-        {ramp.map((r, i) => { const done = !!(entry.warm || [])[i]; return <div className={`lift-warm${done ? ' done' : ''}`} key={i}>
-          <span>{r.reps} reps · {loadText(def, r.weight)}</span>
-          <button className="lift-done small" aria-pressed={done} aria-label={`${done ? 'Undo' : 'Done'} warm-up ${i + 1}`} onClick={() => toggleWarm(i)}>{done ? '✓' : 'Done'}</button>
-        </div>; })}
-      </div>}
-
-      {def.kind !== 'bodyweight' && <>
-        <div className="lift-weight">
-          <Stepper label="Today's weight" value={weight ?? 0} step={loadStep} min={MIN_WEIGHT[def.kind] ?? 0} max={1000} unit={def.kind === 'weighted' ? 'lb added' : unitOf(def)} onChange={setWeight}/>
-          {entry.target && weight !== entry.target.weight && <button className="engine-link" onClick={() => setWeight(entry.target.weight)}>Reset to {entry.target.weight}</button>}
-        </div>
-        {def.kind === 'weighted' || def.oneEnd ? <p className="plate-bodyweight">{def.oneEnd ? `${weight} lb of plates on the bar end` : loadText(def, weight)}</p> : <WeightVisual kind={visualKind(def)} weight={weight} bar={def.kind === 'machine' ? 0 : undefined}/>}
-        {machineTotal(def, weight) && <p className="engine-muted lift-machine-total">{machineTotal(def, weight)}</p>}
-      </>}
-
-      <div className="lift-sets">{entry.sets.map((s, i) => <div className={`lift-set${s.done ? ' done' : ''}`} key={i}>
-        <span className="lift-set-n">Set {i + 1}</span>
-        <Stepper label={`Set ${i + 1} reps`} value={s.reps} min={0} max={50} unit="reps" onChange={r => setReps(i, r)}/>
-        <button className="lift-done" aria-pressed={!!s.done} aria-label={`${s.done ? 'Undo' : 'Done'} set ${i + 1}`} onClick={() => toggleSet(i)}>{s.done ? '✓' : 'Done'}</button>
-        {xpFlash && xpFlash.i === i && <span className="lift-xp" key={xpFlash.at}>+{xpFlash.xp} XP{xpFlash.top ? ' · top of range!' : ''}</span>}
-      </div>)}</div>
-      <button className="engine-link" onClick={addSet}>+ Add a set</button>
-
-      {!deload && entry.firstTime && def.kind !== 'bodyweight' && allDone && <div className="lift-rate" role="group" aria-label="How did the top set feel">
-        <p><strong>How did that last set feel?</strong> The app sets your next load from this.</p>
-        <div className="engine-chips">{[['easy', 'Easy'], ['right', 'Right'], ['hard', 'Too hard']].map(([k, t]) =>
-          <button key={k} className="engine-chip" aria-pressed={entry.rating === k} onClick={() => setEntry({ ...entry, rating: k })}>{t}</button>)}</div>
+      {entry.sets.some(s => s.done) && <div className="lift-ticks" role="group" aria-label="Finished sets, tap to undo">
+        {entry.sets.map((s, i) => s.done ? <button key={i} aria-label={`Undo set ${i + 1}`} onClick={() => toggleSet(i)}>✓ {s.reps}</button> : <span key={i}/>)}
+        {allDone && <button aria-label="Add a set" onClick={addSet}>+</button>}
       </div>}
 
       <div className="lift-nav">
         <button className="engine-button lift-big" disabled={index === 0} onClick={() => go(index - 1)}>‹ Back</button>
-        <button className="engine-button primary lift-big" onClick={() => go(index + 1)}>{index === list.length - 1 ? 'Finish ›' : 'Next exercise ›'}</button>
+        <button className={`engine-button lift-big${allDone && !needsRating ? ' primary' : ''}`} onClick={() => go(index + 1)}>{index === list.length - 1 ? 'Finish ›' : 'Next exercise ›'}</button>
       </div>
+      {item.options.length > 1 && <details className="engine-details coach-how">
+        <summary>Swap exercise</summary>
+        <div className="engine-chips lift-swaps" role="group" aria-label="Swap within this slot">
+          {item.options.map(id => <button key={id} className="engine-chip" aria-pressed={def.id === id} onClick={() => { swapTo(id); window.scrollTo({ top: 0, behavior: 'auto' }); }}>{EXERCISES[id].name}</button>)}
+        </div>
+      </details>}
+      <HowTo key={def.id} id={def.id} note={def.note}/>
+      <details className="engine-details coach-how" aria-label="Today's prescription">
+        <summary>Last time and rest</summary>
+        <p>{line.last}</p>
+        <p>{deload ? 'Deload week: fewer sets, lighter weight.' : ruleText(def, p)}</p>
+        <p className="engine-muted">{entry.sets.length} sets of {def.min === def.max ? def.min : `${def.min}–${def.max}`} · rest {fmtRest(def.rest)} · {deload ? 'stop with 4 or more reps left' : def.effort}</p>
+        {!warming && ramp.length > 0 && !entry.sets.some(s => s.done) && <button className="engine-link" onClick={() => setEntry({ ...entry, warm: [] })}>Back to warm-up</button>}
+      </details>
     </>}
   </section>;
 }
@@ -312,7 +300,7 @@ export function SessionPreview({ sessionId, history, readiness = 'normal', micro
         <div className="lift-preview-head"><span className="lift-step-n">{i + 1}</span><strong>{x.def.name}</strong><span className="engine-muted"> · {readiness === 'deload' ? `${p.sets} × ${p.reps}${x.def.perSide ? '/side' : ''}` : schemeText(x.def)}</span></div>
         <div className="lift-preview-load">{loadText(x.def, weight)}{p.firstTime ? ' · first time, light start' : readiness === 'deload' && x.def.kind !== 'bodyweight' ? ' · lighter this week' : ''}</div>
         {!p.firstTime && <div className="engine-muted">Last time: {loadText(x.def, p.last.weight)} × {p.last.sets.map(z => z.reps).join(', ')}</div>}
-        {ramp.length > 0 && <div className="engine-muted">Warm-up: {ramp.map(r => `${r.reps} × ${r.weight}`).join(', ')}</div>}
+        {ramp.length > 0 && <div className="engine-muted">Starts with {ramp.length} light warm-up sets</div>}
         {onChoice && x.options.length > 1 && <label className="lift-option">Option<select aria-label={`${x.label} option`} value={x.def.id} onChange={e => onChoice(x.slot, e.target.value)}>
           {x.options.map(id => <option key={id} value={id}>{EXERCISES[id].name}</option>)}</select></label>}
         </div>

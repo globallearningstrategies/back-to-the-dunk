@@ -248,10 +248,14 @@ export const wipedLoad = (def, w, micro = false) => {
   return Math.max(minLoad(def), down < w ? down : w - unit);
 };
 // Two ramp-up sets before the first heavy compound: ~50% × 8, ~75% × 4.
+// With plates, each side is rounded down to a whole 5 lb, so it's quick to load.
 export function rampSets(def, w) {
   if (!w || def.kind === 'bodyweight' || def.kind === 'weighted' || def.assist) return [];
   const floor = minLoad(def);
-  return [{ reps: 8, weight: Math.max(floor, round5(w * 0.5)) }, { reps: 4, weight: Math.max(floor, round5(w * 0.75)) }];
+  const bar = def.kind === 'barbell' ? 45 : 0;
+  const plates = !def.oneEnd && (def.kind === 'barbell' || def.kind === 'machine');
+  const easy = x => Math.max(floor, plates ? bar + 10 * Math.floor(Math.max(0, x - bar) / 10) : round5(x));
+  return [{ reps: 8, weight: easy(w * 0.5) }, { reps: 4, weight: easy(w * 0.75) }];
 }
 
 export const unitOf = def => def.kind === 'dumbbell' ? 'lb each' : def.kind === 'machine' ? 'lb plates' : 'lb';
