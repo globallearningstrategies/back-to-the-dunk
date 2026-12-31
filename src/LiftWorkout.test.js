@@ -24,6 +24,7 @@ test('Legs A opens on the hack squat with a light start, the warm-up ramp, its o
   await flush(() => root.render(<Harness onRest={onRest}/>));
   expect(div.querySelector('.lift-name').textContent).toBe('Hack Squat');
   const now = () => div.querySelector('[aria-label="Do this now"]').textContent;
+  expect(div.querySelector('.lift-lasttime').textContent).toBe('First time doing this exercise');
   // Warm-up: just the plates for each side, the reps and one button. No working set in sight.
   expect(now()).toBe('Warm-up' + div.querySelector('.lift-now figure').textContent + '10on each side20 lb total8 repsDoneSkip the warm-up');
   expect(btn('Done set 1')).toBeFalsy(); expect(btn("Today's weight up")).toBeFalsy();
@@ -72,7 +73,7 @@ test('two missed sessions drop the load 10% automatically; Wiped takes ~10% off 
   await flush(() => root.render(<Harness history={history} session="upper"/>));
   await click('Skip the warm-up');
   expect(div.querySelector('.lift-name').textContent).toBe('Bench Press');
-  expect(div.textContent).toContain('Last time: 100 lb × 5, 5, 4, 4');
+  expect(div.textContent).toContain('Last time: 25 + 2.5 on each side · 5, 5, 4, 4 reps');
   expect(div.textContent).toContain('down 10% to rebuild');
   expect(div.querySelector('[aria-label="Today\'s weight"] small').textContent).toBe('90 lb total with the bar');
   await flush(() => root.render(<Harness key="w" history={history} session="upper" options={{ readiness: 'wiped', finishers: ['curl'] }}/>));

@@ -225,7 +225,7 @@ test('Sweat440 is gone: the Lift tile opens the session queue, Settings holds ga
   await click('Start Legs A');
   expect(div.querySelector('.lift-name').textContent).toBe('Hack Squat');
   await click('Skip the warm-up');
-  expect(div.textContent).toContain('Last time: 125 lb plates × 10, 10, 10, 10');
+  expect(div.textContent).toContain('Last time: 45 + 10 + 5 + 2.5 on each side · 10, 10, 10, 10 reps');
   expect(div.querySelector('[aria-label="Today\'s weight"]').textContent).toContain('135 lb total');
   for (const n of [1,2,3,4]) await flush(()=>div.querySelector(`[aria-label="Done set ${n}"]`).click());
   expect(div.querySelector('[role="timer"]')).toBeTruthy();

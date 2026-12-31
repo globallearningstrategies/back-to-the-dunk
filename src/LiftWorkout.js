@@ -5,7 +5,7 @@ import { ExerciseArt, DRAWINGS } from './exerciseArt';
 import { GUIDE } from './coachGuide';
 import { isIosHomeApp, phoneTimerReady, phoneTimerUrl } from './PhoneTimer';
 import { floatSupported, prepareFloat, openFloat, closeFloat, isFloating, onFloatChange, restOver } from './floatTimer';
-import { EXERCISES, SESSIONS, MAX_FINISHERS, XP, exerciseHistory, prescribe, progressionLine, ruleText, workoutPayload,
+import { EXERCISES, SESSIONS, MAX_FINISHERS, XP, exerciseHistory, prescribe, ruleText, workoutPayload,
   sessionExercises, slotDef, wipedLoad, deloadLoad, deloadSets, rampSets, unitOf, loadText, schemeText, stepOf } from './lifting';
 
 /* A plan session in the gym: one exercise per screen, the prescription at the
@@ -81,6 +81,14 @@ export function loadWords(def, w) {
   return { big: perSide.join(' + '), small: def.arms ? 'on each arm' : 'on each side', total: machineTotal(def, w) || `${w} lb total${bar ? ' with the bar' : ''}` };
 }
 
+// Last session in one short line, in the same words as today's weight.
+export function lastTimeText(def, last) {
+  if (!last) return 'First time doing this exercise';
+  const w = loadWords(def, last.weight);
+  const load = w ? `${w.big}${def.kind === 'stack' ? '' : ` ${w.small}`} · ` : '';
+  return `Last time${last.name !== def.name ? ` (${last.name})` : ''}: ${load}${last.sets.map(s => s.reps).join(', ')} reps`;
+}
+
 function HowTo({ id, note }) {
   const g = GUIDE[id];
   if (!g) return null;
@@ -108,7 +116,6 @@ export function LiftWorkout({ draft, history, onSave, onRest, onExit, busy }) {
   const sessions = useMemo(() => exerciseHistory(history, def), [history, def]);
   const p = useMemo(() => prescribe(def, sessions, { micro: flow.micro }), [def, sessions, flow.micro]);
   const deload = flow.readiness === 'deload';
-  const line = progressionLine(def, p);
   const [xpFlash, setXpFlash] = useState(null);
   const [error, setError] = useState('');
   const [when, setWhen] = useState(null);
@@ -188,12 +195,13 @@ export function LiftWorkout({ draft, history, onSave, onRest, onExit, busy }) {
       <button className="engine-link" style={{ width: '100%' }} onClick={() => go(list.length - 1)}>Back to last exercise</button>
     </div> : <>
       <h1 className="lift-name">{def.name}</h1>
+      <p className="lift-lasttime">{lastTimeText(def, sessions[sessions.length - 1])}</p>
       <ExerciseArt id={def.id} label={`How to do ${def.name}`}/>
 
       <section className="lift-now" data-warm={warming || undefined} aria-label="Do this now">
         {active ? <>
           <span className="lift-now-label">{warming ? 'Warm-up' : `Set ${setAt + 1} of ${entry.sets.length}`}</span>
-          {!['bodyweight', 'weighted'].includes(def.kind) && !def.oneEnd && <WeightVisual kind={visualKind(def)} weight={active.weight} bar={def.kind === 'machine' ? 0 : undefined}/>}
+          {!['bodyweight', 'weighted'].includes(def.kind) && !def.oneEnd && <WeightVisual kind={visualKind(def)} weight={active.weight} bar={def.kind === 'machine' ? 0 : undefined} rows={5}/>}
           {words && <div className="lift-load" role="group" aria-label={warming ? 'Warm-up weight' : 'Today\'s weight'}>
             {!warming && <button type="button" className="lift-step" aria-label="Today's weight down" disabled={weight <= (MIN_WEIGHT[def.kind] ?? 0)} onClick={() => setWeight(weight - loadStep)}>−</button>}
             <span className="lift-load-value"><strong>{words.big}</strong><span>{words.small}</span>{words.total && <small>{words.total}</small>}</span>
@@ -230,8 +238,7 @@ export function LiftWorkout({ draft, history, onSave, onRest, onExit, busy }) {
       </details>}
       <HowTo key={def.id} id={def.id} note={def.note}/>
       <details className="engine-details coach-how" aria-label="Today's prescription">
-        <summary>Last time and rest</summary>
-        <p>{line.last}</p>
+        <summary>Rest and goal</summary>
         <p>{deload ? 'Deload week: fewer sets, lighter weight.' : ruleText(def, p)}</p>
         <p className="engine-muted">{entry.sets.length} sets of {def.min === def.max ? def.min : `${def.min}–${def.max}`} · rest {fmtRest(def.rest)} · {deload ? 'stop with 4 or more reps left' : def.effort}</p>
         {!warming && ramp.length > 0 && !entry.sets.some(s => s.done) && <button className="engine-link" onClick={() => setEntry({ ...entry, warm: [] })}>Back to warm-up</button>}

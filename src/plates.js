@@ -269,17 +269,17 @@ const STACK_TOP = 14;
 
 /**
  * <WeightStack weight={120} step={5} max={300} /> — cable-machine stack with the pin at today's weight.
- * Shows ten plates around the pin; plates lifted by the pin are highlighted.
+ * Shows ten plates around the pin (or `rows` plates centred on it); plates lifted by the pin are highlighted.
  */
-export function WeightStack({ weight, step = 5, max = 300, label }) {
+export function WeightStack({ weight, step = 5, max = 300, label, rows: count = STACK_ROWS }) {
   const stepLb = num(step, 5) > 0 ? num(step, 5) : 5;
   const maxIdx = Math.max(1, Math.floor(num(max, 300) / stepLb));
   const asked = num(weight, stepLb);
   const pinIdx = Math.max(1, Math.min(maxIdx, Math.round(asked / stepLb)));
   const pinLb = round2(pinIdx * stepLb);
-  const rows = Math.min(STACK_ROWS, maxIdx);
+  const rows = Math.min(count, maxIdx);
   // Window moves in jumps of five plates so small changes visibly move the pin.
-  let start = Math.floor((pinIdx - 3) / 5) * 5 + 1;
+  let start = count < STACK_ROWS ? pinIdx - Math.floor(count / 2) : Math.floor((pinIdx - 3) / 5) * 5 + 1;
   start = Math.max(1, Math.min(start, maxIdx - rows + 1));
   const values = Array.from({ length: rows }, (_, i) => start + i);
   const pinRow = pinIdx - start;
@@ -318,10 +318,10 @@ export function WeightStack({ weight, step = 5, max = 300, label }) {
 // ---------------------------------------------------------------- Switch
 
 /** <WeightVisual kind="barbell" weight={135} /> — picks the right graphic for the equipment. */
-export function WeightVisual({ kind, weight, bar = BAR_WEIGHT, label, step, max }) {
+export function WeightVisual({ kind, weight, bar = BAR_WEIGHT, label, step, max, rows }) {
   if (kind === 'barbell') return <BarbellPlates total={weight} bar={bar} label={label} />;
   if (kind === 'dumbbell') return <DumbbellPair perHand={weight} label={label} />;
-  if (kind === 'stack') return <WeightStack weight={weight} step={step} max={max} label={label} />;
+  if (kind === 'stack') return <WeightStack weight={weight} step={step} max={max} label={label} rows={rows} />;
   if (kind === 'bodyweight') return <p className="plate-bodyweight">Bodyweight</p>;
   return null;
 }
