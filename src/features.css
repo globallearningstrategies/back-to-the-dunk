@@ -80,11 +80,7 @@
 .lift-dots span[data-state="now"] { background: #e3b23c; }
 .lift-dots span[data-state="done"] { background: var(--action); }
 .lift-name { font-size: clamp(32px, 9vw, 42px); line-height: 1.05; letter-spacing: -.035em; margin: 4px 0 2px; }
-.lift-scheme { margin: 0 0 10px; font-weight: 600; }
 .lift-swaps { margin-bottom: 8px; }
-.lift-prescription { border-radius: 18px; padding: 14px 16px; background: var(--surface); border: 2px solid var(--action); margin-bottom: 12px; }
-.lift-last { color: var(--secondary); font-size: 16px; font-weight: 600; }
-.lift-today { font-size: 26px; font-weight: 800; letter-spacing: -.02em; margin: 4px 0 2px; }
 .lift-drop, .lift-first { border-radius: 16px; padding: 12px 14px; background: color-mix(in srgb, #e3b23c 14%, var(--surface)); border: 1px solid #e3b23c; margin-bottom: 12px; }
 .lift-weight { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 6px 0 4px; flex-wrap: wrap; }
 .lift-stepper { display: inline-flex; align-items: center; gap: 6px; }
@@ -217,12 +213,7 @@
 .engine-app[data-theme="dark"] .wh-year [data-dir="up"] { color: #ff9a6b; }
 
 /* Slot-based plan (Legs A → Upper → Legs B → Upper) */
-.lift-slot { display: block; margin-bottom: 2px; }
-.lift-effort { font-size: 14px; margin: 0 0 10px; line-height: 1.4; }
 .lift-swaps { flex-wrap: wrap; overflow: visible; }
-.lift-ramp { font-size: 14px; margin: 0 0 12px; padding: 10px 12px; border-radius: 12px; background: var(--surface); border: 1px dashed var(--line); }
-.lift-rate { border-radius: 16px; padding: 12px 14px; margin: 12px 0; background: color-mix(in srgb, var(--action) 10%, var(--surface)); border: 1px solid var(--action); }
-.lift-rate p { margin: 0 0 8px; }
 .lift-list { list-style: none; margin: 8px 0 12px; padding: 0; }
 .lift-list .lift-preview:first-child { border-top: none; }
 .lift-preview-load { font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 2px; }
@@ -283,36 +274,23 @@
 .xa-pulley { fill: var(--steel); stroke: var(--ol); stroke-width: 1.2; }
 
 /* Coach mode */
-.coach { border-radius: 18px; padding: 14px 16px; margin: 10px 0 12px; background: color-mix(in srgb, var(--action) 12%, var(--surface)); border: 2px solid var(--action); }
-.coach-head { display: flex; align-items: center; gap: 8px; }
-.coach-badge { font-size: 18px; }
-.coach-say { margin-left: auto; min-width: 44px; min-height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); font-size: 18px; cursor: pointer; }
-.coach-title { font-size: 21px; font-weight: 800; line-height: 1.25; margin: 6px 0 4px; }
-.coach-detail { margin: 0; font-size: 15px; line-height: 1.4; }
-.coach-next { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
 .coach-find { font-size: 14px; margin: 2px 0 6px; color: var(--secondary); }
 .coach-find strong { color: var(--text); }
 .coach-how { margin: 0 0 12px; }
 .coach-how summary { min-height: 44px; display: flex; align-items: center; font-weight: 700; cursor: pointer; }
 .coach-steps, .coach-cues { margin: 4px 0 10px; padding-left: 22px; line-height: 1.45; }
 .coach-steps li, .coach-cues li { margin: 3px 0; }
-.lift-ramp { display: flex; flex-direction: column; gap: 6px; }
-.lift-warm { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-weight: 700; }
-.lift-warm.done span { opacity: .55; text-decoration: line-through; }
 .lift-done.small { height: 48px; min-height: 44px; min-width: 84px; font-size: 15px; }
 .lift-preview-art { display: flex; gap: 10px; align-items: flex-start; }
 .lift-preview-body { flex: 1; min-width: 0; }
 .lift-step-n { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--action); color: #fff; font-size: 12px; font-weight: 800; margin-right: 6px; vertical-align: 2px; }
 .lift-preview-art .xa-thumb { border-radius: 12px; background: color-mix(in srgb, var(--text) 5%, transparent); }
 
-.lift-swap-box { display: grid; gap: 6px; margin: 0 0 10px; font-size: 14px; }
-.lift-swap-box .lift-swaps { margin: 0; }
 
 .lift-rest-float { display: block; width: 100%; max-width: 480px; min-height: 44px; margin: 8px auto 0; border: 1px solid var(--line); border-radius: 14px; background: transparent; color: var(--text); font: inherit; font-weight: 700; font-size: 15px; cursor: pointer; }
 .lift-rest-float[aria-pressed="true"] { border-color: var(--action); color: var(--action); }
 .lift-rest-note { max-width: 480px; margin: 6px auto 0; font-size: 13px; color: var(--secondary); text-align: center; }
 .float-video { position: fixed; left: 0; bottom: 0; width: 2px; height: 2px; opacity: .01; pointer-events: none; }
-.lift-machine-total { text-align: center; margin: 4px 0 10px; font-size: 14px; }
 a.lift-rest-float { display: flex; align-items: center; justify-content: center; text-decoration: none; }
 .phone-timer-steps { padding-left: 22px; margin: 12px 0 16px; display: grid; gap: 10px; line-height: 1.4; }
 .phone-timer-btn { display: flex; align-items: center; justify-content: center; width: 100%; margin-top: 10px; text-decoration: none; box-sizing: border-box; }
@@ -351,3 +329,23 @@ a.lift-rest-float { display: flex; align-items: center; justify-content: center;
 .engine-card > .ball-picker:only-child { margin: 0; padding: 0; border: 0; }
 .ball-picker p { margin: 4px 0 10px; }
 .engine-app .ball-picker .engine-chips { flex-wrap: wrap; margin: 0; padding: 0; }
+.lift-now { position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; margin: 10px 0; padding: 14px 16px 16px; border-radius: 20px; background: var(--surface); border: 2px solid var(--action); }
+.lift-now[data-warm] { border-style: dashed; border-color: #e3b23c; }
+.lift-now-label { font-size: 17px; font-weight: 800; color: var(--action); }
+.lift-now[data-warm] .lift-now-label { color: #e3b23c; }
+.lift-now h2 { margin: 6px 0; font-size: 28px; }
+.lift-now figure { width: 100%; }
+.lift-now .plate-caption { display: none; }
+.lift-now > .lift-big { width: 100%; font-size: 21px; margin: 4px 0 0; }
+.lift-load { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; max-width: 330px; }
+.lift-load-value { flex: 1; display: flex; flex-direction: column; font-weight: 700; }
+.lift-load-value strong { font-size: 34px; line-height: 1.1; font-weight: 800; letter-spacing: -.02em; }
+.lift-load-value small { font-size: 13px; font-weight: 500; color: var(--secondary); }
+.lift-reps { font-size: 20px; font-weight: 700; }
+.lift-reps strong { font-size: 34px; font-weight: 800; }
+.lift-now .lift-stepper { width: 100%; max-width: 330px; justify-content: space-between; }
+.lift-rate-now, .lift-rate-now > div { display: grid; gap: 8px; width: 100%; }
+.lift-ticks { display: flex; gap: 8px; margin: 0 0 6px; }
+.lift-ticks > * { flex: 1; height: 44px; border-radius: 12px; border: 1px dashed var(--line); background: none; }
+.lift-ticks button { border: none; background: #2f9e44; color: #fff; font: inherit; font-weight: 800; cursor: pointer; }
+.lift .xa-big { max-height: 160px; }

@@ -23,31 +23,25 @@ test('Legs A opens on the hack squat with a light start, the warm-up ramp, its o
   const onRest = jest.fn();
   await flush(() => root.render(<Harness onRest={onRest}/>));
   expect(div.querySelector('.lift-name').textContent).toBe('Hack Squat');
-  expect(div.textContent).toContain('4 sets × 6–10 reps · rest 2.5 min');
-  expect(div.textContent).toContain('Leave 1–2 reps in the tank.');
-  const rx = div.querySelector('[aria-label="Today\'s prescription"]').textContent;
-  expect(rx).toContain('First time on this exercise');
-  expect(rx).toContain('Today: 50 lb plates × 6 — a light start');
-  const coach = () => div.querySelector('[aria-label="Coach says"]').textContent;
-  expect(coach()).toContain('Warm-up 1 of 2: 8 easy reps at 25 lb plates');
-  expect(coach()).toContain('Plates on each side: 10 + 2.5');
+  const now = () => div.querySelector('[aria-label="Do this now"]').textContent;
+  // Warm-up: just the plates for each side, the reps and one button. No working set in sight.
+  expect(now()).toBe('Warm-up' + div.querySelector('.lift-now figure').textContent + '10on each side20 lb total8 repsDoneSkip the warm-up');
+  expect(btn('Done set 1')).toBeFalsy(); expect(btn("Today's weight up")).toBeFalsy();
   expect(div.querySelector('svg.xa[aria-label="How to do Hack Squat"]')).toBeTruthy();
+  expect(div.querySelectorAll('details[open]')).toHaveLength(0);           // everything to read is folded away
   expect(div.textContent).toContain('Look for: The hack squat');
-  expect(div.querySelector('details.coach-how').open).toBe(true);           // first time: how-to open
   await click('Done warm-up 1');
-  expect(coach()).toContain('Warm-up 2 of 2: 4 easy reps at 40 lb plates');
+  expect(now()).toContain('10 + 5on each side30 lb total4 reps');
   await click('Done warm-up 2');
-  expect(coach()).toContain('Set 1 of 4: 6 reps at 50 lb plates');
-  expect(coach()).toContain('Plates on each side: 25');
-  expect(div.textContent).toContain('Each side: 25');                   // plates on the sled, no bar
+  expect(now()).toContain('Set 1 of 4'); expect(now()).toContain('25on each side50 lb total');
   await click('Done set 1');
   expect(onRest).toHaveBeenCalledWith(150);
-  expect(coach()).toContain('Set 2 of 4: 6 reps');
-  expect(coach()).toContain('Rest 2.5 min first');
+  expect(now()).toContain('Set 2 of 4'); expect(btn('Done set 1')).toBeFalsy(); expect(btn('Undo set 1')).toBeTruthy();
   // Swap to the leg press: its own light start; the slot order is unchanged.
   await click('Leg Press');
   expect(div.querySelector('.lift-name').textContent).toBe('Leg Press');
-  expect(div.textContent).toContain('Today: 90 lb plates × 8');
+  await click('Skip the warm-up');
+  expect(now()).toContain('45on each side90 lb total');
   const chips = [...div.querySelectorAll('[aria-label="Swap within this slot"] button')].map(b => b.textContent);
   expect(chips).toEqual(['Hack Squat', 'Leg Press', 'Safety-Bar Squat', 'Smith Machine Squat', 'Bulgarian Split Squat', 'Barbell Squat']);
   expect(chips).not.toContain('Romanian Deadlift');
@@ -57,12 +51,11 @@ test('first-time exercises ask for an effort rating, and the saved session keeps
   const onSave = jest.fn();
   await flush(() => root.render(<Harness onSave={onSave}/>));
   expect(div.querySelector('[aria-label="How did the top set feel"]')).toBeNull();
+  await click('Skip the warm-up');
   for (const n of [1, 2, 3, 4]) await click(`Done set ${n}`);
-  expect(div.textContent).toContain('How did that last set feel?');
-  expect(div.querySelector('[aria-label="Coach says"]').textContent).toContain('All sets done! How did that feel?');
+  expect(div.querySelector('.lift-now').textContent).toContain('How did that feel?');
   await click('Easy');
-  expect(div.querySelector('[aria-label="Coach says"]').textContent).toContain('Next up: Dumbbell Romanian Deadlift');
-  expect(div.querySelector('[aria-label="Coach says"]').textContent).toContain('Look for: A pair of dumbbells');
+  expect(div.querySelector('.lift-now').textContent).toContain('NextDumbbell Romanian Deadlift');
   await click('Next exercise ›');
   expect(div.querySelector('.lift-name').textContent).toBe('Dumbbell Romanian Deadlift');
   await click('Done set 1');
@@ -77,12 +70,14 @@ test('first-time exercises ask for an effort rating, and the saved session keeps
 test('two missed sessions drop the load 10% automatically; Wiped takes ~10% off and skips finishers', async () => {
   const history = [benchDay(1, '2026-12-07T18:00:00Z', [5, 4, 4, 4]), benchDay(2, '2026-12-14T18:00:00Z', [5, 5, 4, 4])];
   await flush(() => root.render(<Harness history={history} session="upper"/>));
+  await click('Skip the warm-up');
   expect(div.querySelector('.lift-name').textContent).toBe('Bench Press');
   expect(div.textContent).toContain('Last time: 100 lb × 5, 5, 4, 4');
   expect(div.textContent).toContain('down 10% to rebuild');
-  expect(div.querySelector('[aria-label="Today\'s weight"] strong').textContent).toBe('90');
+  expect(div.querySelector('[aria-label="Today\'s weight"] small').textContent).toBe('90 lb total with the bar');
   await flush(() => root.render(<Harness key="w" history={history} session="upper" options={{ readiness: 'wiped', finishers: ['curl'] }}/>));
-  expect(div.querySelector('[aria-label="Today\'s weight"] strong').textContent).toBe('80');
+  await click('Skip the warm-up');
+  expect(div.querySelector('[aria-label="Today\'s weight"] small').textContent).toBe('80 lb total with the bar');
   expect(div.textContent).toContain('wiped −10%');
   expect(div.querySelectorAll('.lift-dots span')).toHaveLength(4);
 });
@@ -163,7 +158,7 @@ test("the rest push is saved, then cancelled, in order, and never throws offline
 });
 
 test('the weight buttons move by 5 lb even on machines that progress by 10', async () => {
-  const flow = startFlow('upper', [], { choice: { press: 'leverchest' }, readiness: 'wiped' });
+  const flow = startFlow('upper', [], { choice: { press: 'leverchest' }, readiness: 'wiped' }); flow.entries.leverchest.warm = [true, true];
   const setFlow = jest.fn();
   await flush(() => root.render(<LiftWorkout draft={{ flow, setFlow }} history={[]} onSave={jest.fn()} onExit={jest.fn()}/>));
   await flush(() => div.querySelector('[aria-label="Today\'s weight down"]').click());
@@ -187,7 +182,7 @@ test('on an iPhone Home Screen app the rest timer offers the iPhone timer: setup
 
 test('a machine swapped in mid-workout is proposed next time, continuing from the last weight', () => {
   const { workoutPayload, sessionExercises, prescribe, exerciseHistory, EXERCISES } = require('./lifting');
-  const flow = startFlow('upper', [], { choice: { press: 'leverchest' }, readiness: 'wiped' });
+  const flow = startFlow('upper', [], { choice: { press: 'leverchest' }, readiness: 'wiped' }); flow.entries.leverchest.warm = [true, true];
   expect(flow.entries.leverchest.weight).toBe(45);
   const done = reps => [reps, reps, reps].map(r => ({ reps: r, weight: 40, done: true }));
   const save = (sessionId, slot, id, reps, rating, when) => ({ id: when, ...workoutPayload(sessionId, [{ def: EXERCISES[id], slot, rating, sets: done(reps) }], new Date(when)) });
@@ -214,7 +209,8 @@ test('a deload session is lighter and shorter, skips the effort rating, and is s
   await click('Start Upper Body'); expect(start.mock.calls[0][1].readiness).toBe('deload');
   const history = [benchDay(1, '2026-12-07T18:00:00Z', [6, 6, 6, 6])];
   await flush(() => root.render(<Harness key="d" history={history} session="upper" options={{ readiness: 'deload' }} onSave={onSave}/>));
-  expect(div.querySelector('[aria-label="Today\'s weight"] strong').textContent).toBe('80');
-  expect(div.querySelectorAll('.lift-set')).toHaveLength(2);
+  await click('Skip the warm-up');
+  expect(div.querySelector('[aria-label="Today\'s weight"] small').textContent).toBe('80 lb total with the bar');
+  expect(div.querySelector('.lift-now').textContent).toContain('Set 1 of 2');
   expect(div.textContent).toContain('Upper Body · deload');
 });

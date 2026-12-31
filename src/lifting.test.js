@@ -62,8 +62,9 @@ test('load rules: light start + rating, +5 upper / +10 lower, micro-plates, repe
   // Wiped: ~10% lighter; warm-up ramp ~50% × 8 then ~75% × 4.
   expect(wipedLoad(EXERCISES.bench, 135)).toBe(120);
   expect(wipedLoad(EXERCISES.hack, 100)).toBe(90);
-  expect(rampSets(EXERCISES.bench, 135)).toEqual([{ reps: 8, weight: 70 }, { reps: 4, weight: 100 }]);
-  expect(rampSets(EXERCISES.bench, 65)).toEqual([{ reps: 8, weight: 45 }, { reps: 4, weight: 50 }]);
+  expect(rampSets(EXERCISES.bench, 135)).toEqual([{ reps: 8, weight: 65 }, { reps: 4, weight: 95 }]);
+  expect(rampSets(EXERCISES.bench, 65)).toEqual([{ reps: 8, weight: 45 }, { reps: 4, weight: 45 }]);
+  expect(rampSets(EXERCISES.hack, 50)).toEqual([{ reps: 8, weight: 20 }, { reps: 4, weight: 30 }]);
 });
 
 test('the queue follows what you did, not the calendar', () => {
