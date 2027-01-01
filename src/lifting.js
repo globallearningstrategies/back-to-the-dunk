@@ -516,17 +516,23 @@ export function strengthScore(history) {
   return { score: parts.reduce((n, p) => n + p.e1rm, 0), parts, squat: parts[0].e1rm };
 }
 
-/* "Rim grab → Dunk" meter (motivational, not a prediction). 60% from squat
-   strength relative to bodyweight (1.0× → 1.75× bodyweight), 40% from bodyweight
-   progress from your starting weight to your goal. */
-export function dunkMeter({ squatE1rm, bodyweight, startWeight, goalWeight }) {
-  const clamp = n => Math.max(0, Math.min(1, n));
-  const ratio = squatE1rm && bodyweight ? squatE1rm / bodyweight : 0;
-  const squatPart = clamp((ratio - 1) / 0.75);
-  const weightPart = startWeight && goalWeight && bodyweight && startWeight !== goalWeight ? clamp((startWeight - bodyweight) / (startWeight - goalWeight)) : 0;
-  const value = 0.6 * squatPart + 0.4 * weightPart;
-  const stage = value >= 0.85 ? 'Dunk' : value >= 0.5 ? 'Rim grab' : value >= 0.2 ? 'Touching rim' : 'Touching net';
-  return { value, stage, ratio, squatPart, weightPart };
+/* The road to the dunk, in things they can really do. `stages` holds the date
+   each one was ticked off: { grab: '2027-01-01' }; anything below the highest
+   one counts as done too. */
+export const DUNK_STAGES = [
+  { id: 'net', name: 'Touch the net' },
+  { id: 'rim', name: 'Touch the rim' },
+  { id: 'grab', name: 'Grab the rim' },
+  { id: 'tennis', name: 'Dunk a tennis ball' },
+  { id: 'dunk', name: 'Dunk a basketball' },
+];
+export const dunkLevel = (stages = {}) => DUNK_STAGES.reduce((n, s, i) => stages && stages[s.id] ? i : n, 0);
+// Ticking adds the day; un-ticking steps back to the milestone below.
+export function setDunkStage(stages, id, day) {
+  if (day) return { ...(stages || {}), [id]: day };
+  const at = DUNK_STAGES.findIndex(s => s.id === id), out = {};
+  DUNK_STAGES.slice(0, at).forEach((s, i) => { if ((stages || {})[s.id] || i === at - 1) out[s.id] = (stages || {})[s.id] || true; });
+  return out;
 }
 
 // Chart data.

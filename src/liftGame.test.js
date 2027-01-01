@@ -26,12 +26,14 @@ test('strength progress charts the top set per exercise and weekly volume', asyn
   expect(div.querySelector('[aria-label="Weekly volume"]')).toBeTruthy();
 });
 
-test('dunk meter fills from squat strength and bodyweight, and asks for a weekly weigh-in', async () => {
-  const log = jest.fn();
-  await flush(() => root.render(<DunkMeter history={h} weightLog={[{ weight: 214, logged_at: '2026-11-01T08:00:00Z' }]} body={{ startWeight: 225, goalWeight: 200 }} onLogWeight={log}/>));
-  expect(div.querySelector('[role="meter"]')).toBeTruthy();
-  await flush(() => [...div.querySelectorAll('button')].find(b => b.textContent.startsWith('Log this week')).click());
-  expect(log).toHaveBeenCalled();
+test('road to the dunk: milestones are ticked off by hand', async () => {
+  const stage = jest.fn();
+  await flush(() => root.render(<DunkMeter stages={{ grab: '2027-01-01' }} onStage={stage}/>));
+  expect(div.querySelector('h2').textContent).toBe('Next: dunk a tennis ball');
+  expect(div.querySelector('[role="meter"]').getAttribute('aria-valuenow')).toBe('50');
+  expect(div.querySelectorAll('.done-list [data-done]')).toHaveLength(3);
+  await flush(() => div.querySelector('[aria-label="I did it: Dunk a tennis ball"]').click());
+  expect(stage).toHaveBeenCalledWith('tennis', true);
 });
 
 test('Today shows the next session in full; the week shows the queue, not fixed days', async () => {
