@@ -12,7 +12,7 @@ import { LiftRestTimer, startFlow } from './LiftWorkout';
 import { closeFloat } from './floatTimer';
 import { PhoneTimerSetup, isIosHomeApp } from './PhoneTimer';
 import { scheduleRestPush, cancelRestPush } from './restPush';
-import { liftXP, prsForWorkout, liftBadges, liftStreak, SESSIONS, ballCalendar, DEFAULT_GAME_DOWS, DEFAULT_PICKUP_DOWS, queueNext, deloadStatus, weekKeyOf } from './lifting';
+import { liftXP, prsForWorkout, liftBadges, liftStreak, SESSIONS, setDunkStage, ballCalendar, DEFAULT_GAME_DOWS, DEFAULT_PICKUP_DOWS, queueNext, deloadStatus, weekKeyOf } from './lifting';
 import { WeekPlan, TodayPlanCard } from './weekPlan';
 import { dayKeyOf } from './pregame';
 import { PRCelebration, LevelCard, StrengthProgress, DunkMeter } from './liftGame';
@@ -263,6 +263,11 @@ export function AccountApp({ userId, userEmail }) {
   const ballKey = JSON.stringify([gameDows, ballDays]);
   const ball = useMemo(() => { const [dows, days] = JSON.parse(ballKey); return ballCalendar({ gameDows: dows, ballDays: days, games: cardioSessions.filter(c => c.workout_type === 'game') }); }, [ballKey, cardioSessions]);
   const setBall = (date, playing) => { cloud.set('ballDays', prev => ({ ...prev, [dayKeyOf(date)]: playing }), {}); toast(playing ? 'You’re playing. Plan updated.' : 'No basketball that day. Plan updated.'); };
+  const markDunk = (id, done) => {
+    updatePreferences({ dunkStages: setDunkStage(preferences.dunkStages, id, done ? todayKey() : null) });
+    if (done && preferences.motion) setConfetti(true);
+    toast(done ? 'Milestone reached! 🏀' : 'Milestone undone');
+  };
   const microPlates = !!preferences.microPlates;
   const treadmill = lastTreadmill(history);
   const deload = deloadStatus(history, preferences.deload);
@@ -772,7 +777,7 @@ export function AccountApp({ userId, userEmail }) {
           onDelete={f => f.kind === 'stretch' ? deleteStretch(f) : f.kind === 'cardio' ? deleteCardio(f.id) : f.kind === 'shooting' ? deleteShooting(f.id) : deleteLog(f.id)}/>}
 
         {/* ── STATS ── */}
-        {tab === "stats" && <EngineProgress strength={<><LevelCard history={history} streakOptions={streakOptions} onOpen={()=>setAwardsOpen(true)}/><StrengthProgress history={history}/><DunkMeter history={history} weightLog={weightLog} body={bodyStats} onLogWeight={()=>setTab('weight')}/></>} zoneTwo={<ZoneTwoCard all={all} preferences={preferences} age={bodyStats.age} treadmill={treadmill} onLog={()=>setWalkState({open:true,pace:'brisk'})}/>} all={all} cardioSessions={cardioSessions} preferences={preferences} courtRatings={courtRatings} onRate={rateCourt} onSettings={()=>setTab("settings")} onEditGame={g=>setLoggerState({open:true,editing:g})} insights={(games, season)=><GameInsights pregame={pregame} cardioSessions={games} seasonName={season.id==='all'?null:season.name} all={all} ratings={courtRatings} onEditGame={g=>setLoggerState({open:true,editing:g})}/>} shooting={<ShootingCard log={shooting} onLog={()=>setShotState({open:true})} onLogFt={()=>setShotState({open:true,kind:'ft'})}/>} extra={<><WeekRecap recap={recap}/><ConditioningTestCard tests={conditioningTests(dynoSaved, cardioSessions)} onStart={openConditioningTest}/></>}><LoadBoundary><StatsTab history={history} weightLog={weightLog} cardioSessions={cardioSessions} legsLog={legsLog} /></LoadBoundary></EngineProgress>}
+        {tab === "stats" && <EngineProgress strength={<><LevelCard history={history} streakOptions={streakOptions} onOpen={()=>setAwardsOpen(true)}/><StrengthProgress history={history}/><DunkMeter stages={preferences.dunkStages} onStage={markDunk}/></>} zoneTwo={<ZoneTwoCard all={all} preferences={preferences} age={bodyStats.age} treadmill={treadmill} onLog={()=>setWalkState({open:true,pace:'brisk'})}/>} all={all} cardioSessions={cardioSessions} preferences={preferences} courtRatings={courtRatings} onRate={rateCourt} onSettings={()=>setTab("settings")} onEditGame={g=>setLoggerState({open:true,editing:g})} insights={(games, season)=><GameInsights pregame={pregame} cardioSessions={games} seasonName={season.id==='all'?null:season.name} all={all} ratings={courtRatings} onEditGame={g=>setLoggerState({open:true,editing:g})}/>} shooting={<ShootingCard log={shooting} onLog={()=>setShotState({open:true})} onLogFt={()=>setShotState({open:true,kind:'ft'})}/>} extra={<><WeekRecap recap={recap}/><ConditioningTestCard tests={conditioningTests(dynoSaved, cardioSessions)} onStart={openConditioningTest}/></>}><LoadBoundary><StatsTab history={history} weightLog={weightLog} cardioSessions={cardioSessions} legsLog={legsLog} /></LoadBoundary></EngineProgress>}
 
         {/* ── WEIGHT ── */}
         {tab === "weight" && <WeightScreen weightLog={weightLog} weightEstimates={weightEstimates} body={bodyStats} busy={busy} onLog={logWeight} onDelete={deleteWeight} onEditGoal={()=>{setTab('settings');window.scrollTo({top:0,behavior:'auto'});}}/>}

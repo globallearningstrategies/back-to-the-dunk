@@ -1,10 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { beep, vibrate } from './model';
 import { Confetti } from './ui';
-import { EXERCISES, liftXP, liftStreak, strengthScore, dunkMeter, bests, topSetSeries, weeklyVolume, personalRecords, unitOf } from './lifting';
+import { EXERCISES, liftXP, liftStreak, strengthScore, DUNK_STAGES, dunkLevel, bests, topSetSeries, weeklyVolume, personalRecords, unitOf } from './lifting';
 
 /* Gamification UI for the lifting plan: level + XP bar, PR celebration,
-   strength charts, and the "Rim grab → Dunk" meter. Just you — no social. */
+   strength charts, and the road-to-the-dunk milestones. Just you — no social. */
 
 export function LevelCard({ history, streakOptions, compact = false, onOpen }) {
   const xp = useMemo(() => liftXP(history), [history]);
@@ -122,22 +122,20 @@ export function StrengthProgress({ history }) {
   </>;
 }
 
-export function DunkMeter({ history, weightLog = [], body = {}, onLogWeight }) {
-  const squatE1rm = strengthScore(history).squat;
-  const latest = weightLog[0];
-  const bodyweight = latest ? Number(latest.weight) : Number(body.weightLbs) || null;
-  const m = dunkMeter({ squatE1rm, bodyweight, startWeight: Number(body.startWeight) || 225, goalWeight: Number(body.goalWeight) || 200 });
-  const stale = !latest || Date.now() - new Date(latest.logged_at).getTime() > 7 * 86400000;
-  return <section className="engine-card" aria-label="Rim grab to dunk">
+export function DunkMeter({ stages, onStage }) {
+  const level = dunkLevel(stages), top = DUNK_STAGES.length - 1, pct = Math.round(level / top * 100);
+  const next = DUNK_STAGES[level + 1];
+  return <section className="engine-card" aria-label="Road to the dunk">
     <span className="engine-label">Back to the dunk</span>
-    <h2>{m.stage}</h2>
-    <div className="dunk-track" role="meter" aria-label="Rim grab to dunk meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(m.value * 100)}>
-      <div className="dunk-fill" style={{ width: `${Math.round(m.value * 100)}%` }}/>
-      <span className="dunk-ball" style={{ left: `${Math.round(m.value * 100)}%` }} aria-hidden="true">🏀</span>
-      <span className="dunk-mark" style={{ left: '50%' }} aria-hidden="true"/>
+    <h2>{next ? `Next: ${next.name.toLowerCase()}` : 'You’re back. You can dunk! 🏆'}</h2>
+    <div className="dunk-track" role="meter" aria-label="Road to the dunk" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-valuetext={DUNK_STAGES[level].name}>
+      <div className="dunk-fill" style={{ width: `${pct}%` }}/>
+      <span className="dunk-ball" style={{ left: `${Math.min(97, Math.max(3, pct))}%` }} aria-hidden="true">🏀</span>
     </div>
-    <div className="engine-row engine-muted dunk-labels"><span>Touching net</span><span>Rim grab</span><span>Dunk</span></div>
-    <p className="engine-muted">Fills as your squat gets stronger relative to your bodyweight ({m.ratio ? `${m.ratio.toFixed(2)}× now` : 'log a squat to start'}; 1.75× fills the strength part) and as your weight moves toward your goal. A motivation meter, not a prediction.</p>
-    {stale && onLogWeight && <button className="engine-link" onClick={onLogWeight}>Log this week’s weight (optional)</button>}
+    <ul className="done-list" aria-label="Milestones">{DUNK_STAGES.map((s, i) => { const done = i <= level, day = typeof (stages && stages[s.id]) === 'string' ? stages[s.id] : null;
+      return <li key={s.id} data-done={done || undefined}><span className="done-mark" aria-hidden="true">{done ? '✓' : ''}</span>
+        <span><strong>{s.name}</strong>{done && day && <span className="engine-muted">{new Date(`${day}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</span>}</span>
+        {onStage && !done && <button className="engine-link" aria-label={`I did it: ${s.name}`} onClick={() => onStage(s.id, true)}>I did it</button>}
+        {onStage && i === level && day && <button className="engine-link" aria-label={`Undo: ${s.name}`} onClick={() => onStage(s.id, false)}>Undo</button>}</li>; })}</ul>
   </section>;
 }

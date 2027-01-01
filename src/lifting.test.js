@@ -1,5 +1,5 @@
 import { EXERCISES, SESSIONS, prescribe, exerciseHistory, progressionLine, personalRecords, prsForWorkout, liftXP, levelThreshold,
-  liftStreak, liftBadges, strengthScore, dunkMeter, weeklyVolume, topSetSeries, workoutPayload, setsOf, e1rm,
+  liftStreak, liftBadges, strengthScore, dunkLevel, setDunkStage, weeklyVolume, topSetSeries, workoutPayload, setsOf, e1rm,
   sessionExercises, queueNext, upcoming, todayPlan, rememberedChoice, wipedLoad, rampSets, deloadStatus, deloadLoad, DEFAULT_GAME_DOWS } from './lifting';
 
 // The owner's real history shape: old records without set_details.
@@ -130,13 +130,15 @@ test('PRs, XP, levels and active weeks (never broken)', () => {
   expect(liftBadges(h, weeks).filter(b => b.unlocked).map(b => b.id)).toEqual(['lift1', 'pr1', 'squat135']);
 });
 
-test('strength score, dunk meter, chart series and the saved payload', () => {
+test('strength score, dunk milestones, chart series and the saved payload', () => {
   const h = [lift(1, 'legsA', '2026-12-07T18:00:00', [['Hack Squat', 135, [6, 6, 6]], ['Bench Press', 100, [8, 8, 8]], ['Chest-Supported Row', 25, [10, 10, 10]]])];
   const s = strengthScore(h);
   expect(s.score).toBe(Math.round(e1rm(135, 6)) + Math.round(e1rm(100, 8)));
   expect(s.squat).toBe(Math.round(e1rm(135, 6)));
-  const m = dunkMeter({ squatE1rm: 270, bodyweight: 200, startWeight: 225, goalWeight: 200 });
-  expect(m.ratio).toBeCloseTo(1.35); expect(m.stage).toBe('Rim grab');
+  expect([dunkLevel(), dunkLevel({ grab: '2027-01-01' })]).toEqual([0, 2]);
+  const up = setDunkStage({ grab: '2027-01-01' }, 'tennis', '2027-02-01');
+  expect(dunkLevel(up)).toBe(3); expect(setDunkStage(up, 'tennis', null)).toEqual({ grab: '2027-01-01' });
+  expect(dunkLevel(setDunkStage({ grab: '2027-01-01' }, 'grab', null))).toBe(1);
   expect(topSetSeries(h, EXERCISES.hack)).toEqual([expect.objectContaining({ weight: 135 })]);
   expect(weeklyVolume(h, 4, new Date('2026-12-10T12:00:00'))[3].volume).toBe(135 * 18 + 100 * 24 + 25 * 30 * 2);
   const payload = workoutPayload('legsA', [
