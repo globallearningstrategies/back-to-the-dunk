@@ -11,6 +11,7 @@ import { DynoCard } from './training';
 import { LiftRestTimer, startFlow } from './LiftWorkout';
 import { closeFloat } from './floatTimer';
 import { PhoneTimerSetup, isIosHomeApp } from './PhoneTimer';
+import { WatchWalkSetup, mergeWatchWalks, recentWalks } from './WatchWalks';
 import { scheduleRestPush, cancelRestPush } from './restPush';
 import { liftXP, prsForWorkout, liftBadges, liftStreak, SESSIONS, setDunkStage, ballCalendar, DEFAULT_GAME_DOWS, DEFAULT_PICKUP_DOWS, queueNext, deloadStatus, weekKeyOf } from './lifting';
 import { WeekPlan, TodayPlanCard } from './weekPlan';
@@ -178,6 +179,7 @@ export function AccountApp({ userId, userEmail }) {
   // Conditioning logger sheet: { open, prefillType?, warn?, editing? }
   const [loggerState, setLoggerState] = useState({ open: false });
   const [phoneTimerOpen, setPhoneTimerOpen] = useState(false);
+  const [watchWalksOpen, setWatchWalksOpen] = useState(false);
   const [d3Push, setD3Push] = useState(false); // this phone is subscribed to pushes
   const [liftRest, setLiftRest] = useState(null); // null or { seconds, startedAt }
   const [prCelebration, setPrCelebration] = useState(null); // null or { prs, xp, level }
@@ -498,6 +500,15 @@ export function AccountApp({ userId, userEmail }) {
     finally { if (!controller.signal.aborted) setLoading(false); }
   }, [userId]);
   useEffect(() => { loadData(); return () => { if (loadController.current) loadController.current.abort(); }; }, [loadData]);
+  // Walks the Apple Watch added while the app was in the background.
+  const syncWalks = useCallback(async () => {
+    try { const since = new Date(Date.now() - 3 * 86400000), rows = await recentWalks(supabase, userId, since); if (mounted.current) setHistory(p => mergeWatchWalks(p, rows, since)); }
+    catch { /* offline: the next open tries again */ }
+  }, [userId]);
+  useEffect(() => {
+    const go = () => { if (document.visibilityState === 'visible') syncWalks(); };
+    document.addEventListener('visibilitychange', go); return () => document.removeEventListener('visibilitychange', go);
+  }, [syncWalks]);
   useEffect(() => { const t = setTimeout(prefetchScreens, 4000); return () => clearTimeout(t); }, []);
   const signOut = async () => {
     await cloud.retry();
@@ -610,14 +621,15 @@ export function AccountApp({ userId, userEmail }) {
     const minutes = Number(duration);
     if (!Number.isFinite(minutes) || minutes <= 0) throw new Error('Enter a positive walking duration.');
     const brisk = pace === 'brisk';
+    const watch = editingId != null && history.find(r => r.id === editingId)?.exercises?.[0]?.apple; // stays linked to its watch walk
     const label = [brisk ? 'Zone 2' : null, minutes + ' min', speed ? speed + ' mph' : null, incline ? incline + '% incline' : null, miles && miles > 0 ? miles + ' mi' : null, notes || null].filter(Boolean).join(' · ');
     // Every walk keeps the "Treadmill Walk" session name (the server-side Engine
     // nudge and older stats look for it); brisk walks are marked by `pace`.
     const payload = { session_name: 'Treadmill Walk', color: C.plum, total_volume: 0,
-      exercises: [{ name: label, sets: 1, reps: 'walk', weight: 0, volume: 0, duration: minutes, speed: Number(speed) || 0, incline: Number(incline) || 0, miles: Number(miles) || 0, notes: notes || '', pace: brisk ? 'brisk' : 'easy', rpe: brisk ? BRISK_WALK.rpe : RECOVERY.TYPES.walk.defaultRPE }], logged_at: new Date(when).toISOString() };
+      exercises: [{ name: label, sets: 1, reps: 'walk', weight: 0, volume: 0, duration: minutes, speed: Number(speed) || 0, incline: Number(incline) || 0, miles: Number(miles) || 0, notes: notes || '', pace: brisk ? 'brisk' : 'easy', rpe: brisk ? BRISK_WALK.rpe : RECOVERY.TYPES.walk.defaultRPE, ...(watch ? { apple: watch } : {}) }], logged_at: new Date(when).toISOString() };
     const row = await write('workouts', editingId != null ? 'update' : 'insert', payload, editingId);
     const nextHistory = sortByLogged(editingId != null ? history.map(r => r.id === editingId ? row : r) : [row, ...history]);
-    setHistory(nextHistory);
+    setHistory(nextHistory); if (row.exercises?.[0]?.apple) syncWalks(); // it may have replaced the watch's copy
     showSave(true); setWalkState({ open: false });
     if (editingId == null) {
       const before = engineModel(all).score, after = engineModel(normalizeAll(cardioSessions, nextHistory)).score;
@@ -806,6 +818,7 @@ export function AccountApp({ userId, userEmail }) {
             <label className="engine-field">Appearance<select aria-label="Appearance" value={theme} onChange={e=>setTheme(e.target.value)}><option value="light">Light</option><option value="dark">Dark</option></select></label>
             {[['sound','Sounds & voice','Timer beeps and spoken cues'],['vibration','Vibration','Haptic taps on supported phones'],['motion','Animations & celebrations','Confetti and screen transitions']].map(([key,name,hint])=><div key={key} className="engine-setting"><div><strong>{name}</strong><small>{hint}</small></div><Switch label={key} checked={!!preferences[key]} onChange={value=>updatePreferences({[key]:value})}/></div>)}
             <div className="engine-setting"><div><strong>Rest timer</strong><small>Starts automatically after each set</small></div><Switch label="Rest timer" checked={restEnabled} onChange={setRestEnabled}/></div>
+            <div className="engine-setting"><div><strong>Apple Watch walks</strong><small>Logged for you, never twice</small></div><button className="engine-button" onClick={() => setWatchWalksOpen(true)}>Set up</button></div>
             {isIosHomeApp() && <div className="engine-setting"><div><strong>Timer over other apps</strong><small>Uses the iPhone’s own timer</small></div><button className="engine-button" onClick={() => setPhoneTimerOpen(true)}>Set up</button></div>}
           </section>
           <section className="engine-card"><h2>Reminders</h2>
@@ -825,6 +838,7 @@ export function AccountApp({ userId, userEmail }) {
       <Confetti show={confetti && preferences.motion} onDone={() => setConfetti(false)} />
       {liftRest && <LiftRestTimer key={liftRest.startedAt} seconds={liftRest.seconds} startedAt={liftRest.startedAt}
         onAdjust={d => setLiftRest(r => r && ({ ...r, seconds: Math.max(15, r.seconds + d) }))} onClose={() => setLiftRest(null)} onPhoneSetup={() => setPhoneTimerOpen(true)}/>}
+      {watchWalksOpen && <WatchWalkSetup client={supabase} userId={userId} onClose={() => { setWatchWalksOpen(false); syncWalks(); }}/>}
       {phoneTimerOpen && <PhoneTimerSetup onClose={() => setPhoneTimerOpen(false)}/>}
       {prCelebration && <PRCelebration {...prCelebration} motion={preferences.motion} onClose={() => setPrCelebration(null)}/>}
       {/* ── Bottom Navigation ── */}

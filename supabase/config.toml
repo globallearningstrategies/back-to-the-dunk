@@ -16,3 +16,5 @@ verify_jwt = true
 verify_jwt = true
 [functions.deload-reminder]
 verify_jwt = true
+[functions.walk]
+verify_jwt = false

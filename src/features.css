@@ -350,3 +350,8 @@ a.lift-rest-float { display: flex; align-items: center; justify-content: center;
 .lift-lasttime { margin: 4px 0 8px; font-size: 17px; font-weight: 700; color: #e3b23c; }
 .engine-app[data-theme="light"] .lift-lasttime { color: #8a6200; }
 .lift-now .plate-stack-svg { max-width: 210px; }
+.watch-walk-part { margin: 14px 0; padding: 12px 14px; border-radius: 16px; border: 1px solid var(--line); }
+.watch-walk-part h3 { margin: 0; font-size: 18px; }
+.watch-walk-part p { margin: 4px 0 0; }
+.watch-walk-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.watch-walk-buttons > * { display: flex; align-items: center; justify-content: center; text-decoration: none; }
